@@ -1,0 +1,48 @@
+# 150M Equal-FLOPs Ablation 1: Baseline + MuonH (18 layers, ~152M params)
+model:
+  vocab_size: 50304
+  max_seq_len: 1024
+  d_model: 768
+  n_heads: 12
+  n_kv_heads: 4
+  d_ff: 2048
+  prelude_layers: 2
+  core_layers: 14
+  coda_layers: 2
+  num_loops: 1
+  mhc_streams: 1
+  use_engram: false
+  mtp_steps: 0
+  tie_embeddings: true
+  qk_norm: true
+  remat: true
+  dtype: bfloat16
+
+optim:
+  use_muonh: true
+  muon_lr: 1.5e-2
+  adamw_lr: 2.0e-3
+  weight_decay: 0.1
+  warmup_steps: 400
+  decay_steps: 1500
+  min_lr_ratio: 0.1
+  grad_clip_norm: 1.0
+
+data:
+  source: parquet_shard
+  parquet_url: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/000_00000.parquet
+  cache_dir: data_cache
+  tokenizer_name: gpt2
+  bytes_per_token: 4.0
+
+train:
+  run_name: ablation_150m_muonh
+  output_dir: runs
+  seed: 42
+  total_steps: 12000
+  batch_size: 64
+  grad_accum_steps: 2
+  log_every: 100
+  eval_every: 1000
+  eval_batches: 16
+  save_every: 3000

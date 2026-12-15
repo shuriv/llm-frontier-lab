@@ -1,23 +1,28 @@
 # Track A — Modular JAX Architecture Lab (`50M -> 150M`)
 
 Чистый, воспроизводимый исследовательский стек на **Pure JAX + Optax**, спроектированный для:
-1. Мгновенных локальных юнит-тестов и проверок градиентов на CPU (Windows / Linux).
-2. Обучения `50M -> 150M` и поштучных абляций на бесплатном **Kaggle `TPU v5e-8`** (8 чипов, 128 GB HBM, нативный `bfloat16`).
+1. Быстрых локальных юнит-тестов на CPU (Windows / Linux).
+2. Контролируемых equal-FLOPs абляций `50M` и `150M` на бесплатных **Colab `TPU v5e-1`** и **Kaggle `TPU v5e-8`** (`bfloat16`, прямой `pyarrow` стриминг `FineWeb-Edu` без `datasets`/`torch_xla`).
 
-## Почему Pure JAX + Optax (без привязки к версии Flax)
+## Подтвержденные результаты (`50M` Equal-FLOPs, `FineWeb-Edu`, 26.2M токенов)
 
-- **Ноль конфликтов версий** между локальным ПК и средой Kaggle TPU.
-- **Прозрачное разделение параметров для `MuonH` vs `AdamW`:** 2D-матрицы скрытых слоев автоматически идут в `MuonH`, а эмбеддинги, Engram-таблицы, нормы и mHC-маршрутизаторы — в `AdamW`.
-- **Нативный SPMD data-parallel sharding** на 8 чипах `TPU v5e-8` через `jax.sharding.Mesh` + `NamedSharding`.
+![50M Equal-FLOPs Ablation](assets/ablation_50m_round2.jpg)
+
+| Run | Active Backbone | Engram $O(1)$ | `Val Loss` | `Val BPB` | `Tok/s` (1× v5e) | Spikes |
+|---|---:|---:|---:|---:|---:|---:|
+| `baseline_50m` (`AdamW 3e-3`) | 23,602,688 | 0 | `5.5174` | `1.9900` | `133,868` | `0` |
+| `ablation_50m_muonh` (`+ MuonH`) | 23,602,688 | 0 | `4.4650` | `1.6104` | `132,005` | `0` |
+| `ablation_50m_mhc` (`+ 4-stream mHC`) | 24,422,320 | 0 | `4.3672` | `1.5751` | `46,981` | `0` |
+| `ablation_50m_mhc_engram` (`+ Engram 5× LR`) | 25,084,336 | 16,777,472 | **`4.3506`** | **`1.5691`** | `43,822` | `0` |
 
 ## Реализованные модули (каждый включается флагом в YAML)
 
-| Флаг в конфиге | Модуль | Что проверяем в абляции |
+| Флаг в конфиге | Модуль | Назначение |
 |---|---|---|
-| `mhc_streams: 4` | **mHC (Sinkhorn-Knopp)** | 4 параллельных остаточных потока, $H_{\text{res}}$ на многограннике Биркгофа (дважды стохастическая матрица) |
-| `use_engram: true` | **Engram Conditional Memory** | $O(1)$ мульти-хэш биграмм/триграмм + RMSNorm контекстный гейт + causal Depthwise Conv1D + по-поточные ключи при `mhc_streams > 1` |
-| `num_loops: 2` | **Looped Transformer** | Повторный прогон центрального блока слоев с шаговым кондиционированием (эффективная глубина 2× при 1× параметрах) |
-| `use_muonh: true` | **MuonH + WSD** | Ортогонализация Ньютона-Шульца + проекция на гиперсферу фиксированного радиуса $R = \|W_0\|_F$ |
+| `mhc_streams: 4` | **mHC (fused `bf16` + unrolled 10-iter Sinkhorn-Knopp)** | 4 параллельных остаточных потока, $H_{\text{res}}$ на многограннике Биркгофа |
+| `use_engram: true` | **Engram Conditional Memory (`engram_lr_mult: 5.0`)** | $O(1)$ мульти-хэш биграмм/триграмм + `RMSNorm` контекстный гейт (по-поточные ключи с mHC) + causal Depthwise `Conv1D` |
+| `num_loops: 2` | **Looped Transformer** | Повторный прогон центрального блока слоев с шаговым кондиционированием |
+| `use_muonh: true` | **MuonH + WSD** | 5-шаговая ортогонализация Ньютона-Шульца + Hyperball-проекция на радиус $\|W_0\|_F$ |
 | `mtp_steps: 1` | **ECHO / MTP Head** | Предсказание следующего+1 токена с переиспользованием весов (опционально) |
 
 ## Быстрый старт (локально)
@@ -27,17 +32,13 @@ cd c:\WorkSpace\LLM\track_a_arch
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -e . --no-deps
 pytest -v
 python -m track_a.train --config configs/toy_local.yaml
 ```
 
-## Запуск абляций на Kaggle `TPU v5e-8`
+## Ноутбуки для облачных TPU
 
-Открой и загрузи на Kaggle готовый ноутбук [`notebooks/kaggle_tpu_v5e8_runner.ipynb`](notebooks/kaggle_tpu_v5e8_runner.ipynb) (выбрав Accelerator: **TPU VM v5e-8**).
-
-Рекомендуемый порядок честных экспериментов для графиков в заявку на грант:
-1. `configs/baseline_50m.yaml` — чистый Transformer + AdamW + WSD.
-2. `configs/ablation_50m_muonh.yaml` — только + `MuonH`.
-3. `configs/ablation_50m_mhc.yaml` — + `MuonH` + `4-stream mHC`.
-4. `configs/full_50m.yaml` — + `MuonH` + `mHC` + `Engram` + `Looped`.
-5. `configs/baseline_150m.yaml` vs `configs/full_150m.yaml` — главная кривая масштабирования (`bits-per-byte` vs FLOPs/tokens).
+- **50M абляции (Colab `TPU v5e-1`):** [`notebooks/colab_runner.ipynb`](notebooks/colab_runner.ipynb)
+- **150M Scaling Ladder (Colab `TPU v5e-1`):** [`notebooks/colab_150m_scaling.ipynb`](notebooks/colab_150m_scaling.ipynb)
+- **50M + 150M (Kaggle `TPU v5e-8`):** [`notebooks/kaggle_tpu_v5e8_runner.ipynb`](notebooks/kaggle_tpu_v5e8_runner.ipynb)
