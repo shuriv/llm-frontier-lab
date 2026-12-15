@@ -1,0 +1,46 @@
+# 50M Vanilla Transformer Baseline (Kaggle TPU v5e-8, FineWeb-Edu)
+model:
+  vocab_size: 50304
+  max_seq_len: 1024
+  d_model: 512
+  n_heads: 8
+  n_kv_heads: 4
+  d_ff: 1408
+  prelude_layers: 2
+  core_layers: 4
+  coda_layers: 2
+  num_loops: 1
+  mhc_streams: 1
+  use_engram: false
+  mtp_steps: 0
+  tie_embeddings: true
+  qk_norm: true
+  dtype: bfloat16
+
+optim:
+  use_muonh: false
+  adamw_lr: 1.5e-3
+  weight_decay: 0.1
+  warmup_steps: 200
+  decay_steps: 600
+  min_lr_ratio: 0.1
+  grad_clip_norm: 1.0
+
+data:
+  source: hf_stream
+  dataset_name: HuggingFaceFW/fineweb-edu
+  dataset_config: sample-10BT
+  tokenizer_name: gpt2
+  bytes_per_token: 4.0
+
+train:
+  run_name: baseline_50m
+  output_dir: runs
+  seed: 42
+  total_steps: 4000       # 4000 * 64 * 1024 = ~262M tokens (~20-25 min on TPU v5e-8)
+  batch_size: 64          # 8 per chip across 8 TPU v5e chips
+  grad_accum_steps: 1
+  log_every: 50
+  eval_every: 400
+  eval_batches: 16
+  save_every: 1000

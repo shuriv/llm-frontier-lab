@@ -1,0 +1,9 @@
+jax>=0.4.30
+optax>=0.2.3
+numpy>=1.26.0
+pyyaml>=6.0.1
+pytest>=8.0.0
+matplotlib>=3.8.0
+# Optional for real FineWeb-Edu streaming on Kaggle TPU:
+# tiktoken>=0.7.0
+# datasets>=2.20.0

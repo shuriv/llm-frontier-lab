@@ -1,0 +1,27 @@
+# Template configuration for Track B (Sequential Low-VRAM RW-OPD on Kaggle 2xT4)
+project:
+  name: track-b-rw-opd-3b
+  seed: 42
+
+models:
+  # Student and teacher MUST share the exact same tokenizer 1-to-1!
+  student_name_or_path: "Qwen/Qwen2.5-3B-Instruct"  # replace with your chosen 2026 base/student
+  teacher_name_or_path: "Qwen/Qwen2.5-32B-Instruct" # or cached teacher API/logprobs endpoint
+  use_lora: true
+  lora_r: 32
+  lora_alpha: 64
+
+data:
+  hybrid_modes: ["thinking", "non_thinking", "cross_mode"]
+  include_parallel_tool_calls: true  # DeepSeek V4.1 1214 takeaway
+  teacher_min_score: 0.8
+  student_max_score: 0.2
+
+rw_opd:
+  sequential_offload: true  # Runs rollout -> teacher forward -> judge -> student step sequentially
+  steps: 80
+  batch_size: 32
+  advantage_clip: 10.0
+  temperature: 1.0
+  top_p: 1.0
+  learning_rate: 1.0e-5

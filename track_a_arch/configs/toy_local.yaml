@@ -1,0 +1,51 @@
+# Fast local CPU smoke test (~2M params, runs in seconds on Windows CPU)
+model:
+  vocab_size: 1024
+  max_seq_len: 128
+  d_model: 128
+  n_heads: 4
+  n_kv_heads: 2
+  d_ff: 384
+  prelude_layers: 2
+  core_layers: 2
+  coda_layers: 1
+  num_loops: 2
+  mhc_streams: 4
+  mhc_sinkhorn_iters: 20
+  use_engram: true
+  engram_layers: [1]
+  engram_ngram_orders: [2, 3]
+  engram_num_heads: 2
+  engram_head_dim: 16
+  engram_table_size: 1021
+  engram_conv_kernel: 4
+  mtp_steps: 1
+  mtp_loss_weight: 0.1
+  tie_embeddings: true
+  qk_norm: true
+  dtype: float32
+
+optim:
+  use_muonh: true
+  muon_lr: 0.03
+  adamw_lr: 0.003
+  warmup_steps: 10
+  decay_steps: 15
+  grad_clip_norm: 1.0
+
+data:
+  source: synthetic
+  synthetic_vocab_size: 512
+  bytes_per_token: 4.0
+
+train:
+  run_name: toy_local_full
+  output_dir: runs
+  seed: 42
+  total_steps: 60
+  batch_size: 8
+  grad_accum_steps: 1
+  log_every: 10
+  eval_every: 30
+  eval_batches: 4
+  save_every: 60

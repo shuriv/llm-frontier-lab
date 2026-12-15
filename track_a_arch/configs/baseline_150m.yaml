@@ -1,0 +1,47 @@
+# 150M Vanilla Transformer Baseline (Scaling Ladder Top Point on Kaggle TPU v5e-8)
+model:
+  vocab_size: 50304
+  max_seq_len: 1024
+  d_model: 768
+  n_heads: 12
+  n_kv_heads: 4
+  d_ff: 2048
+  prelude_layers: 2
+  core_layers: 14
+  coda_layers: 2          # 18 layers -> ~152M total params
+  num_loops: 1
+  mhc_streams: 1
+  use_engram: false
+  mtp_steps: 0
+  tie_embeddings: true
+  qk_norm: true
+  remat: true
+  dtype: bfloat16
+
+optim:
+  use_muonh: false
+  adamw_lr: 1.0e-3
+  weight_decay: 0.1
+  warmup_steps: 400
+  decay_steps: 1500
+  min_lr_ratio: 0.1
+  grad_clip_norm: 1.0
+
+data:
+  source: hf_stream
+  dataset_name: HuggingFaceFW/fineweb-edu
+  dataset_config: sample-10BT
+  tokenizer_name: gpt2
+  bytes_per_token: 4.0
+
+train:
+  run_name: baseline_150m
+  output_dir: runs
+  seed: 42
+  total_steps: 12000      # 12000 * 128 * 1024 = ~1.57B tokens (~2.5-3.5 hrs on TPU v5e-8)
+  batch_size: 64
+  grad_accum_steps: 2
+  log_every: 100
+  eval_every: 1000
+  eval_batches: 16
+  save_every: 3000

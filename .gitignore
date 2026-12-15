@@ -1,0 +1,23 @@
+# Python / Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Data, Runs, Checkpoints, Plots
+runs/
+checkpoints/
+data_cache/
+*.bin
+*.npz
+*.safetensors
+*.gguf
+*.pt
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
