@@ -1,0 +1,27 @@
+# Dual-mode SFT config for Kaggle 2xT4 (3B student with LoRA + gradient checkpointing)
+run_name: sft_3b_dual_mode
+output_dir: runs
+student_model: Qwen/Qwen2.5-3B-Instruct
+train_jsonl: data/sft_train.jsonl
+max_seq_len: 2048
+epochs: 1
+max_steps: 400
+batch_size: 2
+grad_accum_steps: 8
+learning_rate: 2.0e-5
+weight_decay: 0.01
+warmup_ratio: 0.05
+grad_clip_norm: 1.0
+gradient_checkpointing: true
+fp16: true
+bf16: false
+log_every: 10
+save_every: 200
+seed: 42
+lora:
+  enabled: true
+  r: 32
+  alpha: 64
+  dropout: 0.05
+  load_in_4bit: true
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "track-b-posttrain"
+version = "0.1.0"
+description = "Low-VRAM PyTorch post-training pipeline (SFT + Sequential 4-stage RW-OPD + Audit)"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.3.0",
+    "pyyaml>=6.0.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

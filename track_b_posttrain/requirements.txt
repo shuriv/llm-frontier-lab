@@ -1,8 +1,9 @@
 torch>=2.4.0
 transformers>=4.46.0
 peft>=0.13.0
-trl>=0.12.0
 datasets>=2.20.0
 accelerate>=1.0.0
-bitsandbytes>=0.44.0
 pyyaml>=6.0.1
+pytest>=8.0.0
+# Optional on Linux/Kaggle CUDA for 4-bit QLoRA & 4-bit frozen teacher:
+# bitsandbytes>=0.44.0

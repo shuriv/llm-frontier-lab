@@ -1,0 +1,27 @@
+# Instant local RTX 3050m / CPU smoke test of the full 4-stage sequential RW-OPD loop
+run_name: rw_opd_toy_local
+output_dir: runs
+student_model: toy
+teacher_model: toy
+teacher_backend: toy
+judge_backend: heuristic
+prefixes_jsonl: data/rw_opd_prefixes.jsonl
+sequential_offload: true
+steps: 10
+batch_size: 4
+micro_batch_size: 2
+max_prompt_len: 192
+max_new_tokens: 24
+temperature: 1.0
+top_p: 1.0
+advantage_clip: 10.0
+learning_rate: 1.0e-3
+weight_decay: 0.0
+grad_clip_norm: 1.0
+fp16: false
+bf16: false
+log_every: 2
+save_every: 0
+seed: 42
+lora:
+  enabled: false

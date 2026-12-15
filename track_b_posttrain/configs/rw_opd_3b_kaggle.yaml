@@ -1,27 +1,34 @@
-# Template configuration for Track B (Sequential Low-VRAM RW-OPD on Kaggle 2xT4)
-project:
-  name: track-b-rw-opd-3b
-  seed: 42
-
-models:
-  # Student and teacher MUST share the exact same tokenizer 1-to-1!
-  student_name_or_path: "Qwen/Qwen2.5-3B-Instruct"  # replace with your chosen 2026 base/student
-  teacher_name_or_path: "Qwen/Qwen2.5-32B-Instruct" # or cached teacher API/logprobs endpoint
-  use_lora: true
-  lora_r: 32
-  lora_alpha: 64
-
-data:
-  hybrid_modes: ["thinking", "non_thinking", "cross_mode"]
-  include_parallel_tool_calls: true  # DeepSeek V4.1 1214 takeaway
-  teacher_min_score: 0.8
-  student_max_score: 0.2
-
-rw_opd:
-  sequential_offload: true  # Runs rollout -> teacher forward -> judge -> student step sequentially
-  steps: 80
-  batch_size: 32
-  advantage_clip: 10.0
-  temperature: 1.0
-  top_p: 1.0
-  learning_rate: 1.0e-5
+# Sequential 4-stage Low-VRAM RW-OPD config for Kaggle 2xT4 (32 GB VRAM total)
+# Student and teacher MUST share the exact same tokenizer 1-to-1!
+run_name: rw_opd_3b_kaggle
+output_dir: runs
+student_model: Qwen/Qwen2.5-3B-Instruct
+teacher_model: Qwen/Qwen2.5-14B-Instruct  # Fits in 4-bit (~9 GB) on Kaggle 2xT4!
+teacher_backend: local_hf                 # Or "openai_api" if teacher runs remotely
+teacher_load_in_4bit: true
+judge_backend: heuristic                  # Zero-cost local judge vs cached teacher; or "openai_api"
+prefixes_jsonl: data/rw_opd_prefixes.jsonl
+sequential_offload: true                  # Offloads student before teacher forward pass!
+steps: 80                                 # RW-OPD converges in 60-100 steps
+batch_size: 8
+micro_batch_size: 2
+max_prompt_len: 1536
+max_new_tokens: 384
+temperature: 1.0
+top_p: 1.0
+advantage_clip: 10.0
+learning_rate: 1.0e-5
+weight_decay: 0.0
+grad_clip_norm: 1.0
+fp16: true
+bf16: false
+log_every: 5
+save_every: 20
+seed: 42
+lora:
+  enabled: true
+  r: 32
+  alpha: 64
+  dropout: 0.05
+  load_in_4bit: false
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]

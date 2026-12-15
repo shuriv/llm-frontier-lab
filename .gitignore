@@ -11,6 +11,7 @@ venv/
 runs/
 checkpoints/
 data_cache/
+track_b_posttrain/data/
 *.bin
 *.npz
 *.safetensors
