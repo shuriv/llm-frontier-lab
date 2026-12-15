@@ -170,6 +170,7 @@ def test_newton_schulz_and_muonh_hyperball_invariance():
     params = init_model_params(jax.random.PRNGKey(21), cfg)
     tx, counts = create_optimizer(params, opt_cfg, total_steps=10)
     assert counts["muonh"] > 0
+    assert counts["engram_tables"] == 1
 
     # Record initial Frobenius radii for MuonH matrices
     init_radii = {}

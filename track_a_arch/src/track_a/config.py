@@ -24,7 +24,7 @@ class ModelConfig:
     coda_layers: int = 2
     num_loops: int = 1  # 1 = standard Transformer, >1 = Looped Transformer
     mhc_streams: int = 1  # 1 = standard residual, 4 = DeepSeek 4-stream mHC
-    mhc_sinkhorn_iters: int = 20
+    mhc_sinkhorn_iters: int = 10
     use_engram: bool = False
     engram_layers: tuple[int, ...] = (1,)  # applied after these prelude layer indices
     engram_ngram_orders: tuple[int, ...] = (2, 3)
@@ -76,7 +76,8 @@ class ModelConfig:
 class OptimConfig:
     use_muonh: bool = False
     muon_lr: float = 2.0e-2
-    adamw_lr: float = 1.0e-3
+    adamw_lr: float = 3.0e-3
+    engram_lr_mult: float = 5.0  # DeepSeek Engram recipe: higher LR for sparse O(1) lookup tables
     muon_beta: float = 0.95
     muon_ns_steps: int = 5
     muon_nesterov: bool = True

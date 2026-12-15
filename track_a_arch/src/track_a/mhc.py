@@ -16,13 +16,19 @@ import jax.numpy as jnp
 from .layers import rms_norm
 
 
-def sinkhorn_knopp(logits: jax.Array, num_iters: int = 20) -> jax.Array:
+def sinkhorn_knopp(logits: jax.Array, num_iters: int = 10) -> jax.Array:
     """Project arbitrary (..., S, S) logits onto the Birkhoff polytope in float32.
 
-    Log-space Sinkhorn-Knopp avoids exp underflow/overflow and supports exact
-    reverse-mode differentiation via jax.lax.scan.
+    Log-space Sinkhorn-Knopp avoids exp underflow/overflow. Unrolls short loops (<=12)
+    so XLA fuses the entire 4x4 projection into on-chip TPU registers.
     """
     log_m = logits.astype(jnp.float32)
+
+    if num_iters <= 12:
+        for _ in range(num_iters):
+            log_m = log_m - jax.scipy.special.logsumexp(log_m, axis=-1, keepdims=True)
+            log_m = log_m - jax.scipy.special.logsumexp(log_m, axis=-2, keepdims=True)
+        return jnp.exp(log_m)
 
     def _step(carry: jax.Array, _: None) -> tuple[jax.Array, None]:
         carry = carry - jax.scipy.special.logsumexp(carry, axis=-1, keepdims=True)
@@ -70,27 +76,28 @@ def compute_mhc_matrices(
     params: dict[str, jax.Array],
     x_streams: jax.Array,
     num_streams: int,
-    sinkhorn_iters: int = 20,
+    sinkhorn_iters: int = 10,
 ) -> tuple[jax.Array, jax.Array, jax.Array]:
     """Compute non-negative H_pre, H_post, and doubly stochastic H_res.
 
-    Args:
-        x_streams: shape (B, T, S, D)
-    Returns:
-        h_pre:  (B, T, S) in (0, 1)
-        h_post: (B, T, S) in (0, 2)
-        h_res:  (B, T, S, S) doubly stochastic (Birkhoff polytope)
+    Performs the wide (S*D) -> (2*S + S^2) projection in native compute dtype (bf16 on TPU)
+    and casts only the tiny routing logits to float32 for Sinkhorn-Knopp stability.
     """
     b, t, s, d = x_streams.shape
+    dtype = x_streams.dtype
     x_flat = x_streams.reshape(b, t, s * d)
-    x_norm = rms_norm(x_flat, params["norm_w"]).astype(jnp.float32)
+    x_norm = rms_norm(x_flat, params["norm_w"]).astype(dtype)
 
-    pre_logits = params["alpha_pre"] * jnp.matmul(x_norm, params["phi_pre"]) + params["b_pre"]
-    post_logits = params["alpha_post"] * jnp.matmul(x_norm, params["phi_post"]) + params["b_post"]
-    res_logits = (
-        params["alpha_res"] * jnp.matmul(x_norm, params["phi_res"]).reshape(b, t, s, s)
-        + params["b_res"][None, None, :, :]
-    )
+    # Single fused projection in native bf16/f32 -> split into pre, post, res logits
+    phi_all = jnp.concatenate([params["phi_pre"], params["phi_post"], params["phi_res"]], axis=-1).astype(dtype)
+    proj = jnp.matmul(x_norm, phi_all).astype(jnp.float32)
+    raw_pre = proj[..., :s]
+    raw_post = proj[..., s : 2 * s]
+    raw_res = proj[..., 2 * s :].reshape(b, t, s, s)
+
+    pre_logits = params["alpha_pre"] * raw_pre + params["b_pre"]
+    post_logits = params["alpha_post"] * raw_post + params["b_post"]
+    res_logits = params["alpha_res"] * raw_res + params["b_res"][None, None, :, :]
 
     h_pre = jax.nn.sigmoid(pre_logits)
     h_post = 2.0 * jax.nn.sigmoid(post_logits)
@@ -103,7 +110,7 @@ def mhc_apply_sublayer(
     x_streams: jax.Array,
     sublayer_fn,
     num_streams: int,
-    sinkhorn_iters: int = 20,
+    sinkhorn_iters: int = 10,
 ) -> jax.Array:
     """Wrap any single-stream sublayer (B, T, D) -> (B, T, D) with mHC routing."""
     dtype = x_streams.dtype

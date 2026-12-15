@@ -1,0 +1,56 @@
+# 50M Equal-FLOPs Hero Config: MuonH + Fast 4-stream mHC + Engram O(1) Memory (5x table LR)
+# Same 8 layers (no Looped, no MTP) -> virtually equal FLOPs/token vs baseline_50m & ablation_50m_muonh!
+model:
+  vocab_size: 50304
+  max_seq_len: 1024
+  d_model: 512
+  n_heads: 8
+  n_kv_heads: 4
+  d_ff: 1408
+  prelude_layers: 2
+  core_layers: 4
+  coda_layers: 2
+  num_loops: 1
+  mhc_streams: 4
+  mhc_sinkhorn_iters: 10
+  use_engram: true
+  engram_layers: [1]
+  engram_ngram_orders: [2, 3]
+  engram_num_heads: 4
+  engram_head_dim: 32
+  engram_table_size: 65537
+  engram_conv_kernel: 4
+  mtp_steps: 0
+  tie_embeddings: true
+  qk_norm: true
+  dtype: bfloat16
+
+optim:
+  use_muonh: true
+  muon_lr: 2.0e-2
+  adamw_lr: 3.0e-3
+  engram_lr_mult: 5.0
+  weight_decay: 0.1
+  warmup_steps: 200
+  decay_steps: 600
+  min_lr_ratio: 0.1
+  grad_clip_norm: 1.0
+
+data:
+  source: parquet_shard
+  parquet_url: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/000_00000.parquet
+  cache_dir: data_cache
+  tokenizer_name: gpt2
+  bytes_per_token: 4.0
+
+train:
+  run_name: ablation_50m_mhc_engram
+  output_dir: runs
+  seed: 42
+  total_steps: 4000
+  batch_size: 64
+  grad_accum_steps: 1
+  log_every: 50
+  eval_every: 400
+  eval_batches: 16
+  save_every: 1000

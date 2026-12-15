@@ -157,13 +157,17 @@ _MUON_MATRIX_NAMES = {"wq", "wk", "wv", "wo", "w_gate", "w_up", "w_down", "proj"
 
 
 def label_params_for_optimizer(params: Any, use_muonh: bool) -> Any:
-    """Assign each parameter leaf to 'muonh', 'adamw_decay', or 'adamw_nodecay'."""
+    """Assign each parameter leaf to 'muonh', 'engram_tables', 'adamw_decay', or 'adamw_nodecay'."""
     def _label(path, leaf):
         keys = [str(getattr(k, "key", k)) for k in path]
         leaf_name = keys[-1] if keys else ""
         joined = ".".join(keys)
 
-        # Embeddings, Engram lookup tables, norms, biases, and mHC routing stay in AdamW
+        # Sparse O(1) Engram lookup tables get their own elevated LR group (DeepSeek Engram recipe)
+        if "engram" in joined and leaf_name == "tables":
+            return "engram_tables"
+
+        # 2D hidden-layer projection matrices go to MuonH
         if use_muonh and leaf.ndim == 2 and leaf_name in _MUON_MATRIX_NAMES and "mhc" not in joined:
             return "muonh"
 
@@ -179,9 +183,17 @@ def create_optimizer(
     cfg: OptimConfig,
     total_steps: int,
 ) -> tuple[optax.GradientTransformation, dict[str, int]]:
-    """Build hybrid MuonH + AdamW optimizer with WSD schedule and global grad clipping."""
+    """Build hybrid MuonH + AdamW (+ elevated-LR Engram tables) optimizer with WSD schedule."""
     adam_sched = wsd_schedule(
         peak_lr=cfg.adamw_lr,
+        total_steps=total_steps,
+        warmup_steps=cfg.warmup_steps,
+        decay_steps=cfg.decay_steps,
+        min_lr_ratio=cfg.min_lr_ratio,
+        decay_type=cfg.decay_type,
+    )
+    engram_sched = wsd_schedule(
+        peak_lr=cfg.adamw_lr * cfg.engram_lr_mult,
         total_steps=total_steps,
         warmup_steps=cfg.warmup_steps,
         decay_steps=cfg.decay_steps,
@@ -198,7 +210,7 @@ def create_optimizer(
     )
 
     labels = label_params_for_optimizer(params, use_muonh=cfg.use_muonh)
-    counts = {"muonh": 0, "adamw_decay": 0, "adamw_nodecay": 0}
+    counts = {"muonh": 0, "engram_tables": 0, "adamw_decay": 0, "adamw_nodecay": 0}
     for lbl in jax.tree_util.tree_leaves(labels):
         counts[lbl] += 1
 
@@ -208,6 +220,13 @@ def create_optimizer(
             beta=cfg.muon_beta,
             nesterov=cfg.muon_nesterov,
             ns_steps=cfg.muon_ns_steps,
+        ),
+        "engram_tables": optax.adamw(
+            learning_rate=engram_sched,
+            b1=cfg.adamw_b1,
+            b2=cfg.adamw_b2,
+            eps=cfg.adamw_eps,
+            weight_decay=0.0,
         ),
         "adamw_decay": optax.adamw(
             learning_rate=adam_sched,

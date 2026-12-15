@@ -90,7 +90,7 @@ def init_engram_params(key: jax.Array, cfg: ModelConfig) -> dict[str, jax.Array]
         # Per-branch key projections for mHC synergy: (S, d_engram, d_model)
         "w_k": jax.random.normal(k2, (s, d_engram, d), dtype=jnp.float32) * (d_engram ** -0.5),
         # Shared value projection: (d_engram, d_model) — gentle initial scale
-        "w_v": jax.random.normal(k3, (d_engram, d), dtype=jnp.float32) * (0.1 * (d_engram ** -0.5)),
+        "w_v": jax.random.normal(k3, (d_engram, d), dtype=jnp.float32) * (0.25 * (d_engram ** -0.5)),
         "q_norm_w": jnp.ones((s, d), dtype=jnp.float32),
         "k_norm_w": jnp.ones((s, d), dtype=jnp.float32),
         "conv_norm_w": jnp.ones((d,), dtype=jnp.float32),

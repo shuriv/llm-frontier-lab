@@ -20,7 +20,7 @@ model:
 optim:
   use_muonh: true
   muon_lr: 2.0e-2
-  adamw_lr: 1.5e-3
+  adamw_lr: 3.0e-3
   weight_decay: 0.1
   warmup_steps: 200
   decay_steps: 600

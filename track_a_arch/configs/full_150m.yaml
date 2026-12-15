@@ -11,7 +11,7 @@ model:
   coda_layers: 2          # 14 unique layers (~127M dense), looped 2x -> 24 effective depth!
   num_loops: 2
   mhc_streams: 4
-  mhc_sinkhorn_iters: 20
+  mhc_sinkhorn_iters: 10
   use_engram: true
   engram_layers: [1]
   engram_ngram_orders: [2, 3]
@@ -29,7 +29,8 @@ model:
 optim:
   use_muonh: true
   muon_lr: 1.5e-2
-  adamw_lr: 1.0e-3
+  adamw_lr: 2.0e-3
+  engram_lr_mult: 5.0
   weight_decay: 0.1
   warmup_steps: 400
   decay_steps: 1500

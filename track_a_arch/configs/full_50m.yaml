@@ -11,7 +11,7 @@ model:
   coda_layers: 2
   num_loops: 2            # effective depth = 12 layers at 8-layer weight footprint
   mhc_streams: 4
-  mhc_sinkhorn_iters: 20
+  mhc_sinkhorn_iters: 10
   use_engram: true
   engram_layers: [1]
   engram_ngram_orders: [2, 3]
@@ -28,7 +28,8 @@ model:
 optim:
   use_muonh: true
   muon_lr: 2.0e-2
-  adamw_lr: 1.5e-3
+  adamw_lr: 3.0e-3
+  engram_lr_mult: 5.0
   weight_decay: 0.1
   warmup_steps: 200
   decay_steps: 600
