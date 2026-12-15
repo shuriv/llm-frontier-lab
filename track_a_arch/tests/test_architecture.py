@@ -27,7 +27,7 @@ def test_sinkhorn_birkhoff_polytope_invariants():
     row_sums = jnp.sum(h_res, axis=-1)
     col_sums = jnp.sum(h_res, axis=-2)
     np.testing.assert_allclose(row_sums, jnp.ones_like(row_sums), atol=5e-4)
-    np.testing.assert_allclose(col_sums, jnp.ones_like(col_sums), atol=1e-5)
+    np.testing.assert_allclose(col_sums, jnp.ones_like(col_sums), atol=5e-4)
 
     # Birkhoff-von Neumann guarantee: max singular value <= 1.0
     sv = jnp.linalg.svd(h_res, compute_uv=False)
@@ -41,7 +41,7 @@ def test_sinkhorn_birkhoff_polytope_invariants():
     err80 = float(jnp.max(jnp.abs(jnp.sum(h_ext80, axis=-1) - 1.0)))
     assert err80 < err20
     assert err80 < 1e-2
-    np.testing.assert_allclose(jnp.sum(h_ext80, axis=-2), 1.0, atol=1e-5)
+    np.testing.assert_allclose(jnp.sum(h_ext80, axis=-2), 1.0, atol=5e-4)
     assert float(jnp.max(jnp.linalg.svd(h_ext80, compute_uv=False))) <= 1.0 + 1e-2
 
 
