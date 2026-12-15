@@ -37,9 +37,9 @@ optim:
   grad_clip_norm: 1.0
 
 data:
-  source: hf_stream
-  dataset_name: HuggingFaceFW/fineweb-edu
-  dataset_config: sample-10BT
+  source: parquet_shard
+  parquet_url: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/000_00000.parquet
+  cache_dir: data_cache
   tokenizer_name: gpt2
   bytes_per_token: 4.0
 

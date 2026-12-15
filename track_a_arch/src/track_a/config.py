@@ -93,12 +93,16 @@ class OptimConfig:
 
 @dataclass
 class DataConfig:
-    source: str = "synthetic"  # "synthetic", "hf_stream", or "bin_file"
+    source: str = "synthetic"  # "synthetic", "parquet_shard", "hf_stream", or "bin_file"
     dataset_name: str = "HuggingFaceFW/fineweb-edu"
     dataset_config: str = "sample-10BT"
+    parquet_url: str = (
+        "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main/sample/10BT/000_00000.parquet"
+    )
+    cache_dir: str = "data_cache"
     tokenizer_name: str = "gpt2"
     bin_path: str = ""
-    bytes_per_token: float = 4.0  # empirical estimate for BPB; overridden when real tokenizer is active
+    bytes_per_token: float = 4.0  # empirical estimate for BPB
     synthetic_vocab_size: int = 1024
 
 

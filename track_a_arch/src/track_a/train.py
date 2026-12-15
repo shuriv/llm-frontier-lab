@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import time
 from dataclasses import asdict
@@ -30,6 +31,8 @@ def save_checkpoint(path: Path, params: dict[str, Any], step: int, cfg: Experime
         for key_path, val in flat_leaves
     }
     np.savez(path, **arrays)
+    del arrays
+    gc.collect()
     meta_path = path.with_suffix(".meta.json")
     meta_path.write_text(
         json.dumps({"step": step, "config": asdict(cfg)}, indent=2, default=str),
@@ -132,7 +135,13 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
     opt_state = jax.device_put(opt_state, replicated)
 
     train_step, eval_step, _, data_sharding, micro_sharding = make_train_and_eval_steps(cfg, tx, mesh)
-    train_it, val_it = build_data_iterators(cfg.data, cfg.model, cfg.train.batch_size, seed=cfg.train.seed)
+    train_it, val_it = build_data_iterators(
+        cfg.data,
+        cfg.model,
+        cfg.train.batch_size,
+        seed=cfg.train.seed,
+        eval_batches=cfg.train.eval_batches,
+    )
 
     tokens_per_step = cfg.train.batch_size * cfg.train.grad_accum_steps * cfg.model.max_seq_len
     print(f"=== Run: {cfg.train.run_name} | Devices: {n_devices} ({devices[0].platform}) ===")
@@ -233,6 +242,11 @@ def run_training(cfg: ExperimentConfig) -> dict[str, Any]:
         "total_spikes": spike_count,
     }
     (run_dir / "summary.json").write_text(json.dumps(final_summary, indent=2), encoding="utf-8")
+
+    # Explicitly release device buffers & XLA executable caches before next ablation run
+    del params, opt_state, train_step, eval_step, train_it, val_it
+    jax.clear_caches()
+    gc.collect()
     return final_summary
 
 

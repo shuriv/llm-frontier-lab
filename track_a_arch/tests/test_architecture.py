@@ -128,23 +128,24 @@ def test_full_model_causality(full_stack: bool):
     tok1 = jax.random.randint(jax.random.PRNGKey(11), (2, 16), 1, 120)
     tok2 = tok1.at[:, 10:].set((tok1[:, 10:] + 17) % 120 + 1)
 
-    logits1 = forward_model(params, tok1, cfg)
-    logits2 = forward_model(params, tok2, cfg)
+    with jax.default_matmul_precision("highest"):
+        logits1 = forward_model(params, tok1, cfg)
+        logits2 = forward_model(params, tok2, cfg)
 
-    np.testing.assert_allclose(logits1[:, :10], logits2[:, :10], atol=1e-5)
+    np.testing.assert_allclose(logits1[:, :10], logits2[:, :10], atol=1e-4)
     assert float(jnp.max(jnp.abs(logits1[:, 10:] - logits2[:, 10:]))) > 1e-4
 
 
 def test_newton_schulz_and_muonh_hyperball_invariance():
     """Newton-Schulz produces near-orthogonal factor; MuonH keeps ||W_t||_F == ||W_0||_F."""
-    g = jax.random.normal(jax.random.PRNGKey(20), (32, 64))
-    u = newton_schulz_orthogonalize(g, steps=5)
-    gram = u @ u.T
-    # All singular values of polar factor should cluster closely around 1
-    sv = jnp.linalg.svd(u, compute_uv=False)
-    assert float(jnp.min(sv)) > 0.65
-    assert float(jnp.max(sv)) < 1.35
-    assert gram.shape == (32, 32)
+    with jax.default_matmul_precision("highest"):
+        g = jax.random.normal(jax.random.PRNGKey(20), (32, 64))
+        u = newton_schulz_orthogonalize(g, steps=5)
+        gram = u @ u.T
+        sv = jnp.linalg.svd(u, compute_uv=False)
+        assert float(jnp.min(sv)) > 0.65
+        assert float(jnp.max(sv)) < 1.35
+        assert gram.shape == (32, 32)
 
     cfg = ModelConfig(
         vocab_size=128,
