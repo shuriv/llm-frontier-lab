@@ -211,7 +211,8 @@ def _render_hf_prompt(tokenizer: Any, user_prompt: str, mode: str) -> tuple[str,
                 add_generation_prompt=True,
                 enable_thinking=enable_thinking,
             )
-            starts_in_think = rendered.rstrip().endswith("<think>")
+            tail = rendered.rstrip()
+            starts_in_think = tail.endswith("<think>") or tail.endswith("<|channel>thought")
             return rendered, starts_in_think
         except TypeError:
             # Older tokenizer template without `enable_thinking` kwarg -> fall back cleanly
@@ -277,10 +278,18 @@ def _chunked_profile_from_hf_scores(
         zip(gen_ids, token_strs, entropies, logprobs, top1s, margins, loop_flags)
     ):
         running_text += tstr
-        if "<think>" in tstr or (not in_think and running_text.endswith("<think>")):
+        if (
+            "<think>" in tstr
+            or "<|channel>thought" in tstr
+            or (not in_think and (running_text.endswith("<think>") or running_text.endswith("<|channel>thought")))
+        ):
             in_think = True
         cur_in_think = in_think
-        if "</think>" in tstr or (in_think and running_text.endswith("</think>")):
+        if (
+            "</think>" in tstr
+            or "<channel|>" in tstr
+            or (in_think and (running_text.endswith("</think>") or running_text.endswith("<channel|>")))
+        ):
             in_think = False
 
         is_fork = bool(ent >= fork_thresh and not is_loop)
@@ -422,8 +431,11 @@ def run_hf_eval(
                         torch.cuda.empty_cache()
 
                     verif_text = prof.completion_text
-                    if starts_in_think and "<think>" not in verif_text:
-                        verif_text = f"<think>\n{verif_text}"
+                    if starts_in_think and "<think>" not in verif_text and "<|channel>thought" not in verif_text:
+                        if "<channel|>" in verif_text:
+                            verif_text = f"<|channel>thought\n{verif_text}"
+                        else:
+                            verif_text = f"<think>\n{verif_text}"
 
                     verif = verify_solution(
                         task,
@@ -487,7 +499,7 @@ def print_summary_table(analysis: dict[str, Any]) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Track B Anti-Cheat Fuzzing Eval + DuckDB Entropy Profiler")
     parser.add_argument("--backend", choices=["toy", "hf"], default="toy")
-    parser.add_argument("--models", nargs="+", default=["Qwen/Qwen3.5-0.8B", "Qwen/Qwen3.5-2B"])
+    parser.add_argument("--models", nargs="+", default=["google/gemma-4-E2B-it", "Qwen/Qwen3.5-2B"])
     parser.add_argument("--modes", nargs="+", choices=["non_thinking", "thinking"], default=["non_thinking", "thinking"])
     parser.add_argument("--difficulties", nargs="+", choices=["easy", "medium", "hard"], default=None)
     parser.add_argument("--limit", type=int, default=None)

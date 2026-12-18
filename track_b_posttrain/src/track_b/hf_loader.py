@@ -1,28 +1,36 @@
-"""Universal HuggingFace loader supporting both classic CausalLMs and 2026 multimodal hybrids.
+"""Universal HuggingFace loader supporting 2026 multimodal hybrids and classic CausalLMs.
 
 Handles:
-  - Native multimodal early-fusion models (`Qwen3.5`, `Qwen4`, `Gemma 4` -> `AutoModelForImageTextToText`)
-  - Pure text CausalLMs (`Qwen3`, `SmolLM3`, `Phi-4` -> `AutoModelForCausalLM`)
-  - Optional 4-bit NF4 quantization (bitsandbytes) for Kaggle 2xT4 low-VRAM runs.
+  - Google Gemma 4 (`google/gemma-4-E2B-it`, `E4B-it`) via `AutoModelForMultimodalLM` /
+    `AutoModelForImageTextToText`, with automatic T4 (`sm_75`) fp16 NaN-overflow protection
+    (uses 4-bit NF4 + float32 compute when bf16 is unavailable on GPU).
+  - Alibaba Qwen3.5 / Qwen4 (`AutoModelForImageTextToText` / `AutoModelForCausalLM`).
+  - Pure text CausalLMs (`Qwen3`, `SmolLM3`, `Phi-4`).
 """
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import torch
 
 
+def _hf_token() -> str | None:
+    return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or None
+
+
 def load_hf_tokenizer(model_name: str, trust_remote_code: bool = False) -> Any:
-    """Load tokenizer directly, falling back to AutoProcessor.tokenizer for VLM checkpoints."""
+    """Load tokenizer directly, falling back to AutoProcessor.tokenizer for VLM/multimodal models."""
     from transformers import AutoTokenizer
 
+    token = _hf_token()
     try:
-        tok = AutoTokenizer.from_pretrained(model_name, trust_remote_code=trust_remote_code)
+        tok = AutoTokenizer.from_pretrained(model_name, trust_remote_code=trust_remote_code, token=token)
     except Exception:
         from transformers import AutoProcessor
 
-        proc = AutoProcessor.from_pretrained(model_name, trust_remote_code=trust_remote_code)
+        proc = AutoProcessor.from_pretrained(model_name, trust_remote_code=trust_remote_code, token=token)
         tok = getattr(proc, "tokenizer", proc)
 
     if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token", None) is not None:
@@ -30,14 +38,57 @@ def load_hf_tokenizer(model_name: str, trust_remote_code: bool = False) -> Any:
     return tok
 
 
-def _is_multimodal_conditional_gen(config: Any) -> bool:
+def _is_multimodal_model(config: Any) -> bool:
     model_type = str(getattr(config, "model_type", "")).lower()
     archs = [str(a) for a in (getattr(config, "architectures", None) or [])]
-    if any("ConditionalGeneration" in a for a in archs):
+    if any(("ConditionalGeneration" in a or "MultimodalLM" in a) for a in archs):
         return True
-    if model_type.startswith(("qwen3_5", "qwen4", "gemma4")) and hasattr(config, "vision_config"):
+    if model_type.startswith(("qwen3_5", "qwen4", "gemma4")) and (
+        hasattr(config, "vision_config") or hasattr(config, "audio_config")
+    ):
         return True
     return False
+
+
+def _is_gemma4(config: Any, model_name: str) -> bool:
+    model_type = str(getattr(config, "model_type", "")).lower()
+    return model_type.startswith("gemma4") or "gemma-4" in model_name.lower() or "gemma4" in model_name.lower()
+
+
+def resolve_safe_precision(
+    config: Any,
+    model_name: str,
+    *,
+    load_in_4bit: bool,
+    fp16: bool,
+    bf16: bool,
+    cuda_available: bool | None = None,
+    bf16_supported: bool | None = None,
+) -> tuple[bool, torch.dtype]:
+    """Select numerically safe (load_in_4bit, compute_dtype) — prevents Gemma 4 fp16 NaN overflow on T4!
+
+    Gemma 4 uses -1e9 attention sentinels, large vision std_bias (~5.4e4), and Per-Layer Embeddings (PLE)
+    that overflow float16 (max 65,504) on Turing/T4 GPUs lacking native bf16. On such GPUs we enforce
+    4-bit NF4 storage with float32 compute (fits E2B/E4B in ~4-6 GB VRAM with zero fp16 overflow).
+    """
+    has_cuda = torch.cuda.is_available() if cuda_available is None else cuda_available
+    has_bf16 = (
+        (has_cuda and torch.cuda.is_bf16_supported()) if bf16_supported is None else bf16_supported
+    )
+
+    if _is_gemma4(config, model_name):
+        if has_cuda and has_bf16:
+            return load_in_4bit, torch.bfloat16
+        if has_cuda and not has_bf16:
+            # T4 (sm_75) guard: never run Gemma 4 in raw fp16!
+            return True, torch.float32
+        return False, torch.float32
+
+    if bf16 and (not has_cuda or has_bf16):
+        return load_in_4bit, torch.bfloat16
+    if fp16 and has_cuda:
+        return load_in_4bit, torch.float16
+    return load_in_4bit and has_cuda, torch.float32
 
 
 def load_hf_model(
@@ -49,16 +100,22 @@ def load_hf_model(
     device_map: str = "auto",
     trust_remote_code: bool = False,
 ) -> Any:
-    """Load any 2025-2026 HF model cleanly (CausalLM or early-fusion ImageTextToText)."""
+    """Load any 2025-2026 HF model cleanly (Gemma 4, Qwen3.5, Qwen4, Qwen3, SmolLM3, Phi-4)."""
+    import transformers
     from transformers import AutoConfig, AutoModelForCausalLM
 
-    dtype = torch.bfloat16 if bf16 else (torch.float16 if fp16 else torch.float32)
+    token = _hf_token()
+    cfg = AutoConfig.from_pretrained(model_name, trust_remote_code=trust_remote_code, token=token)
+    eff_4bit, dtype = resolve_safe_precision(
+        cfg, model_name, load_in_4bit=load_in_4bit, fp16=fp16, bf16=bf16
+    )
+
     kwargs: dict[str, Any] = {
         "device_map": device_map,
         "trust_remote_code": trust_remote_code,
+        "token": token,
     }
-
-    if load_in_4bit and torch.cuda.is_available():
+    if eff_4bit and torch.cuda.is_available():
         from transformers import BitsAndBytesConfig
 
         kwargs["quantization_config"] = BitsAndBytesConfig(
@@ -70,13 +127,13 @@ def load_hf_model(
     else:
         kwargs["torch_dtype"] = dtype
 
-    cfg = AutoConfig.from_pretrained(model_name, trust_remote_code=trust_remote_code)
-    if _is_multimodal_conditional_gen(cfg):
-        try:
-            from transformers import AutoModelForImageTextToText
-
-            return AutoModelForImageTextToText.from_pretrained(model_name, **kwargs)
-        except Exception:
-            pass
+    if _is_multimodal_model(cfg):
+        for cls_name in ("AutoModelForMultimodalLM", "AutoModelForImageTextToText"):
+            cls = getattr(transformers, cls_name, None)
+            if cls is not None:
+                try:
+                    return cls.from_pretrained(model_name, **kwargs)
+                except Exception:
+                    continue
 
     return AutoModelForCausalLM.from_pretrained(model_name, **kwargs)

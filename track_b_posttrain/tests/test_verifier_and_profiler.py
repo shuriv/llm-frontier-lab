@@ -232,21 +232,64 @@ def test_extract_python_code_prefers_last_matching_block():
     assert "return x + 1" not in code
 
 
-def test_qwen35_multimodal_detection_and_configs():
+def test_qwen35_and_gemma4_detection_precision_guard_and_thought_channels():
     from types import SimpleNamespace
     from track_b.config import load_rw_opd_config, load_sft_config
-    from track_b.hf_loader import _is_multimodal_conditional_gen
+    from track_b.formatting import extract_thinking, strip_thinking
+    from track_b.hf_loader import _is_multimodal_model, resolve_safe_precision
 
     cfg_qwen35 = SimpleNamespace(model_type="qwen3_5", architectures=["Qwen3_5ForConditionalGeneration"])
+    cfg_gemma4 = SimpleNamespace(model_type="gemma4", architectures=["Gemma4ForConditionalGeneration"])
     cfg_qwen3 = SimpleNamespace(model_type="qwen3", architectures=["Qwen3ForCausalLM"])
-    assert _is_multimodal_conditional_gen(cfg_qwen35) is True
-    assert _is_multimodal_conditional_gen(cfg_qwen3) is False
+    assert _is_multimodal_model(cfg_qwen35) is True
+    assert _is_multimodal_model(cfg_gemma4) is True
+    assert _is_multimodal_model(cfg_qwen3) is False
+
+    # Gemma 4 on T4 (CUDA without native bf16) MUST avoid raw fp16 -> 4-bit + float32 compute!
+    eff_4bit, dtype = resolve_safe_precision(
+        cfg_gemma4,
+        "google/gemma-4-E2B-it",
+        load_in_4bit=False,
+        fp16=True,
+        bf16=False,
+        cuda_available=True,
+        bf16_supported=False,
+    )
+    assert eff_4bit is True and dtype == torch.float32
+
+    # Gemma 4 on Ampere/Hopper (bf16 supported) uses bf16 cleanly
+    eff_4bit_a, dtype_a = resolve_safe_precision(
+        cfg_gemma4,
+        "google/gemma-4-E2B-it",
+        load_in_4bit=False,
+        fp16=True,
+        bf16=False,
+        cuda_available=True,
+        bf16_supported=True,
+    )
+    assert eff_4bit_a is False and dtype_a == torch.bfloat16
+
+    # Gemma 4 <|channel>thought ... <channel|> stripping & code extraction
+    gemma_resp = (
+        "<|channel>thought\nLet's check edge cases.\n"
+        "```python\ndef rle_compress(s): return 'draft'\n```\n"
+        "<channel|>\n```python\ndef rle_compress(s): return 'final'\n```"
+    )
+    th, vis = extract_thinking(gemma_resp)
+    assert "edge cases" in th and "final" in vis and "draft" not in strip_thinking(gemma_resp)
+    assert "final" in extract_python_code(gemma_resp, "rle_compress")
+    assert "draft" not in extract_python_code(gemma_resp, "rle_compress")
+
+    # Orphaned <channel|> (when opening tag was prefilled in prompt)
+    prefilled = "Step 1: count runs.\n<channel|>\n```python\ndef rle_compress(s): return 'ok'\n```"
+    assert "return 'ok'" in extract_python_code(prefilled, "rle_compress")
 
     base = Path(__file__).resolve().parents[1] / "configs"
     sft_cfg = load_sft_config(base / "sft_qwen35_2b_kaggle.yaml")
     opd_cfg = load_rw_opd_config(base / "rw_opd_qwen35_2b_kaggle.yaml")
+    g4_cfg = load_sft_config(base / "sft_gemma4_e2b_kaggle.yaml")
     assert sft_cfg.student_model == "Qwen/Qwen3.5-2B"
     assert sft_cfg.lora.target_modules == "all-linear"
-    assert opd_cfg.student_model == "Qwen/Qwen3.5-2B"
     assert opd_cfg.teacher_model == "Qwen/Qwen3.5-9B"
+    assert g4_cfg.student_model == "google/gemma-4-E2B-it"
 

@@ -209,10 +209,18 @@ def profile_logits_sequence(
         zip(token_ids, token_strs, entropies, logprobs, top1s, margins, loop_flags)
     ):
         running_text += tstr
-        if "<think>" in tstr or (not in_think and running_text.endswith("<think>")):
+        if (
+            "<think>" in tstr
+            or "<|channel>thought" in tstr
+            or (not in_think and (running_text.endswith("<think>") or running_text.endswith("<|channel>thought")))
+        ):
             in_think = True
         cur_in_think = in_think
-        if "</think>" in tstr or (in_think and running_text.endswith("</think>")):
+        if (
+            "</think>" in tstr
+            or "<channel|>" in tstr
+            or (in_think and (running_text.endswith("</think>") or running_text.endswith("<channel|>")))
+        ):
             in_think = False
 
         is_fork = bool(ent >= fork_thresh and not is_loop)

@@ -165,11 +165,13 @@ class VerificationResult:
 
 
 def extract_python_code(response: str, entry_point: str) -> str:
-    """Extract candidate Python code from model response, ignoring <think> scratchpads."""
+    """Extract candidate Python code from model response, ignoring Qwen <think> and Gemma 4 thought channels."""
     visible = strip_thinking(response)
-    # Handle completions where <think> was prefilled in the prompt and only </think> appears
+    # Handle completions where the opening thought tag was prefilled in the prompt
     if "</think>" in visible:
         visible = visible.rsplit("</think>", 1)[-1].lstrip()
+    if "<channel|>" in visible:
+        visible = visible.rsplit("<channel|>", 1)[-1].lstrip()
     blocks = CODE_BLOCK_RE.findall(visible)
 
     if blocks:

@@ -6,23 +6,29 @@ import json
 import re
 from typing import Any
 
-THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", flags=re.DOTALL)
+THINK_BLOCK_RE = re.compile(
+    r"(?:<think>.*?</think>|<\|channel>thought.*?<channel\|>)\s*",
+    flags=re.DOTALL,
+)
 TOOL_CALLS_RE = re.compile(r"<tool_calls>\s*(.*?)\s*</tool_calls>", flags=re.DOTALL)
 
 VALID_MODES = ("thinking", "non_thinking", "cross_mode")
 
 
 def strip_thinking(text: str) -> str:
-    """Remove any <think>...</think> blocks from historical assistant turns."""
+    """Remove any <think>...</think> (Qwen/DeepSeek) or <|channel>thought...<channel|> (Gemma 4) blocks."""
     return THINK_BLOCK_RE.sub("", text).lstrip()
 
 
 def extract_thinking(text: str) -> tuple[str, str]:
-    """Split assistant response into (thinking_text, visible_text)."""
+    """Split assistant response into (thinking_text, visible_text) across Qwen and Gemma 4 formats."""
     match = re.search(r"<think>(.*?)</think>\s*(.*)", text, flags=re.DOTALL)
-    if not match:
-        return "", text.strip()
-    return match.group(1).strip(), match.group(2).strip()
+    if match:
+        return match.group(1).strip(), match.group(2).strip()
+    gemma_match = re.search(r"<\|channel>thought\s*(.*?)<channel\|>\s*(.*)", text, flags=re.DOTALL)
+    if gemma_match:
+        return gemma_match.group(1).strip(), gemma_match.group(2).strip()
+    return "", text.strip()
 
 
 def format_parallel_tool_calls(tool_calls: list[dict[str, Any]]) -> str:

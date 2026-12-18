@@ -1,0 +1,29 @@
+# Dual-mode SFT config for Kaggle 2xT4 using Google Gemma 4 E2B-it (Apache 2.0, gated)
+# Active ~2B backbone + Per-Layer Embeddings (PLE ~5.1B total) + native <|channel>thought reasoning.
+# hf_loader.py automatically enforces 4-bit NF4 + float32 compute on T4 (sm_75) to avoid fp16 NaN overflow!
+run_name: sft_gemma4_e2b_dual_mode
+output_dir: runs
+student_model: google/gemma-4-E2B-it
+train_jsonl: data/sft_train.jsonl
+max_seq_len: 2048
+epochs: 1
+max_steps: 400
+batch_size: 2
+grad_accum_steps: 8
+learning_rate: 2.0e-5
+weight_decay: 0.01
+warmup_ratio: 0.05
+grad_clip_norm: 1.0
+gradient_checkpointing: true
+fp16: false
+bf16: false
+log_every: 10
+save_every: 200
+seed: 42
+lora:
+  enabled: true
+  r: 32
+  alpha: 64
+  dropout: 0.05
+  load_in_4bit: true
+  target_modules: all-linear
