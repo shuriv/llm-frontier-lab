@@ -1,0 +1,27 @@
+# Fast local CPU smoke config exercising SAPO + Equal-Budget Tree-GRPO + 80/20 Entropy Mask
+run_name: rlvr_toy_local
+output_dir: runs
+student_model: toy-tiny-lm
+backend: toy
+algo: sapo
+rollout_strategy: tree_fork
+reward_mode: shaped
+use_std_norm: false
+token_level_loss: true
+sapo_tau_pos: 1.0
+sapo_tau_neg: 1.15
+entropy_mask_quantile: 0.80
+min_fork_entropy: 0.05
+dynamic_sampling: false
+auto_curriculum: true
+steps: 4
+prompts_per_step: 2
+group_size: 4
+max_new_tokens: 24
+temperature: 1.0
+micro_batch_size: 2
+ppo_epochs: 2
+learning_rate: 5.0e-4
+log_every: 1
+save_every: 10
+seed: 42

@@ -1,0 +1,43 @@
+# RLVR Ablation Arm 1 (Baseline): Vanilla GRPO (2025 baseline)
+# Symmetric clip [0.8, 1.2], std-normalized advantage, per-seq 1/T_i mean, binary 0/1 reward, all tokens.
+run_name: rlvr_arm1_vanilla_grpo
+output_dir: runs/rlvr_ablation
+student_model: LiquidAI/LFM3-1.7B
+backend: hf
+algo: vanilla_grpo
+rollout_strategy: flat
+reward_mode: binary
+use_std_norm: true
+token_level_loss: false
+clip_low: 0.20
+clip_high: 0.20
+entropy_mask_quantile: 0.0
+dynamic_sampling: false
+auto_curriculum: false
+steps: 25
+prompts_per_step: 2
+group_size: 4
+max_new_tokens: 768
+temperature: 0.7
+top_p: 0.95
+mode: thinking
+difficulties: [easy, medium]
+fuzz_seed: 1337
+micro_batch_size: 1
+ppo_epochs: 2
+learning_rate: 1.0e-5
+weight_decay: 0.01
+grad_clip_norm: 1.0
+gradient_checkpointing: true
+fp16: true
+bf16: false
+log_every: 1
+save_every: 25
+seed: 42
+lora:
+  enabled: true
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  load_in_4bit: false
+  target_modules: all-linear

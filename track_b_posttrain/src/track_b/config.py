@@ -91,6 +91,51 @@ class RWOPDConfig:
 
 
 @dataclass
+class RLVRConfig:
+    run_name: str = "rlvr_lfm3_1.7b"
+    output_dir: str = "runs"
+    student_model: str = "LiquidAI/LFM3-1.7B"
+    backend: str = "hf"  # "hf" or "toy"
+    # Algorithm switches (enables clean 3-way late-2026 ablation on equal rollout budget)
+    algo: str = "dapo_drgrpo"  # "vanilla_grpo", "dapo_drgrpo", "sapo"
+    rollout_strategy: str = "flat"  # "flat" or "tree_fork" (Equal-Budget Tree-GRPO)
+    reward_mode: str = "shaped"  # "binary" or "shaped" (anti-cheat + perf + compute-budgeted)
+    use_std_norm: bool = False  # False = Dr. GRPO (unbiased), True = Vanilla GRPO
+    token_level_loss: bool = True  # True = DAPO global token normalization, False = per-seq 1/T_i
+    clip_low: float = 0.20
+    clip_high: float = 0.28  # DAPO Clip-Higher against entropy collapse
+    sapo_tau_pos: float = 1.0  # SAPO smooth sigmoid gate temperature (A > 0)
+    sapo_tau_neg: float = 1.15  # SAPO asymmetric stronger damping for negative updates (A <= 0)
+    entropy_mask_quantile: float = 0.80  # 0.80 = update ONLY top-20% high-entropy fork tokens; 0.0 = all
+    min_fork_entropy: float = 0.30
+    dynamic_sampling: bool = True  # Skip 0/G and G/G zero-variance groups (DAPO)
+    auto_curriculum: bool = True  # Escalate difficulty_scale when a task solves G/G repeatedly
+    # Rollout & training hyperparameters (Kaggle 2xT4 friendly)
+    steps: int = 40
+    prompts_per_step: int = 2
+    group_size: int = 4  # Total leaves per prompt (flat: 4; tree_fork: 2 stems x 2 forks = 4!)
+    tree_fork_alpha: float = 0.5  # Global-vs-sibling blend on post-fork suffix
+    max_new_tokens: int = 768
+    temperature: float = 0.7
+    top_p: float = 0.95
+    mode: str = "thinking"  # "thinking" or "non_thinking"
+    difficulties: tuple[str, ...] = ("easy", "medium")
+    fuzz_seed: int = 1337
+    micro_batch_size: int = 1
+    ppo_epochs: int = 2  # 2 inner updates per rollout batch exercises Clip-Higher / SAPO trust region!
+    learning_rate: float = 1.0e-5
+    weight_decay: float = 0.01
+    grad_clip_norm: float = 1.0
+    gradient_checkpointing: bool = True
+    fp16: bool = True
+    bf16: bool = False
+    log_every: int = 1
+    save_every: int = 20
+    seed: int = 42
+    lora: LoRAConfig = field(default_factory=LoRAConfig)
+
+
+@dataclass
 class AuditConfig:
     banned_domains: tuple[str, ...] = (
         "huggingface.co",
@@ -117,6 +162,7 @@ def _coerce_dataclass(cls: type, raw: dict[str, Any] | None) -> Any:
             "mode_weights",
             "target_modules",
             "banned_domains",
+            "difficulties",
         ):
             v = tuple(v)
         kwargs[k] = v
@@ -133,3 +179,9 @@ def load_rw_opd_config(path: str | Path) -> RWOPDConfig:
     with open(path, "r", encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
     return _coerce_dataclass(RWOPDConfig, raw)
+
+
+def load_rlvr_config(path: str | Path) -> RLVRConfig:
+    with open(path, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    return _coerce_dataclass(RLVRConfig, raw)

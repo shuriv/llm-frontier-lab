@@ -1,0 +1,45 @@
+# RLVR Ablation Arm 2: Dr.GRPO + DAPO (Clip-Higher [0.80, 1.28] + Dynamic Sampling + Token-Level Loss)
+# + Beyond-the-80/20-Rule (gradient ONLY on top-20% high-entropy fork tokens) + Compute-Budgeted Anti-Cheat Reward.
+# Exact SAME rollout budget (G=4 flat) as Arm 1!
+run_name: rlvr_arm2_dapo_drgrpo_8020
+output_dir: runs/rlvr_ablation
+student_model: LiquidAI/LFM3-1.7B
+backend: hf
+algo: dapo_drgrpo
+rollout_strategy: flat
+reward_mode: shaped
+use_std_norm: false
+token_level_loss: true
+clip_low: 0.20
+clip_high: 0.28
+entropy_mask_quantile: 0.80
+min_fork_entropy: 0.30
+dynamic_sampling: true
+auto_curriculum: true
+steps: 25
+prompts_per_step: 2
+group_size: 4
+max_new_tokens: 768
+temperature: 0.7
+top_p: 0.95
+mode: thinking
+difficulties: [easy, medium]
+fuzz_seed: 1337
+micro_batch_size: 1
+ppo_epochs: 2
+learning_rate: 1.0e-5
+weight_decay: 0.01
+grad_clip_norm: 1.0
+gradient_checkpointing: true
+fp16: true
+bf16: false
+log_every: 1
+save_every: 25
+seed: 42
+lora:
+  enabled: true
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  load_in_4bit: false
+  target_modules: all-linear
