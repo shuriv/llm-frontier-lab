@@ -1,9 +1,12 @@
 torch>=2.4.0
-transformers>=4.46.0
+transformers>=4.51.0
 peft>=0.13.0
 datasets>=2.20.0
 accelerate>=1.0.0
 pyyaml>=6.0.1
+duckdb>=1.1.0
+pyarrow>=16.0.0
+matplotlib>=3.8.0
 pytest>=8.0.0
 # Optional on Linux/Kaggle CUDA for 4-bit QLoRA & 4-bit frozen teacher:
 # bitsandbytes>=0.44.0

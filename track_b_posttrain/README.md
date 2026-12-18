@@ -1,26 +1,24 @@
-# Track B — Low-VRAM Post-Training Pipeline (`SFT -> Sequential RW-OPD -> Audit`)
+# Track B — Low-VRAM Post-Training, Anti-Cheat Fuzzing Harness & Entropy Profiler
 
-Боевой пайплайн пост-трейна на **PyTorch** для компактных открытых моделей (`1.5B–3B` на Kaggle `2×T4`, или `7B–8B` через QLoRA), а также для нашей собственной базы из `track_a_arch/`.
+Боевой пайплайн пост-трейна и верификации на **PyTorch** для компактных открытых моделей (`Qwen3-0.6B / 1.7B / 4B` + `Qwen3-14B` 4-bit teacher с 1-в-1 идентичным токенизатором `vocab_size=151,936` на **Kaggle `2×T4`**), а также для нашей базы из `track_a_arch/`.
 
 ## Что реализовано
 
-1. **Двойной режим + параллельный tool-calling ([`formatting.py`](src/track_b/formatting.py)):**
-   - Режимы `thinking` (`<think>...</think>`), `non_thinking` (пустой префилл `<think></think>`) и **`cross_mode`** (исторические мысли вырезаны, но текущий ход с `enable_thinking=True`).
-   - Нативный `<tool_calls>[...]</tool_calls>` (урок `DeepSeek V4.1 Flash 1214`).
-2. **Оффлайн-подготовка префиксов RW-OPD ([`data_pipeline.py`](src/track_b/data_pipeline.py)):**
-   - Нарезка многоходовых траекторий прямо перед ходом ассистента (без запуска песочниц во время OPD).
-   - `Targeted Turn Enhancement`: авто-разметка `parallel_tool_call`, `tool_error_turn`, `tool_error_recovery`, `intra_turn_loop`, `inter_turn_loop` (**петля сохраняется внутри префикса $x_i$**).
-   - `Capability-Aware Sampling`: строго оставляются префиксы, где учитель $\ge 0.8$, а ученик $\le 0.2$, с кэшем ответа учителя $y_i^{\text{teacher}}$.
-3. **Маскированный SFT ([`sft.py`](src/track_b/sft.py)):**
-   - Кросс-энтропия считается **только по токенам ответа ассистента** (`labels = -100` на промпте), поддержка LoRA / 4-bit QLoRA и gradient checkpointing.
-4. **Последовательный 4-стадийный Low-VRAM `RW-OPD` ([`rw_opd.py`](src/track_b/rw_opd.py)):**
-   - Жесткая проверка 1-в-1 совпадения токенизатора ученика и учителя (`verify_tokenizer_match`).
-   - **Stage 1:** сэмплинг ответов учеником (`temp=1, top_p=1`) + сохранение $\log \pi_{\theta_{\text{old}}}$ → выгрузка ученика на CPU.
-   - **Stage 2:** один forward-pass замороженного учителя по $(x_i, y_i)$ (поддерживаются `local_hf` с 4-bit и выгрузкой VRAM, `openai_api`, и `toy` для локальных тестов).
-   - **Stage 3 ([`judges.py`](src/track_b/judges.py)):** оценка судьей относительно кэша $y_i^{\text{teacher}}$ → batch min-max $r_i$ → обратный вес $w_i = 1 - r_i$.
-   - **Stage 4:** 1 шаг оптимизатора с точным лоссом $\mathcal{L}_{\text{RW-OPD}}$ (клип преимущества `[-10, 10]`, усреднение по длине $T_i$, **без PPO-клиппинга, KL и энтропии**).
-5. **Честный аудит и 6 фильтров утечек ([`audit.py`](src/track_b/audit.py)):**
-   - Бан доменов Hugging Face / зеркал датасетов, детектор 10 подряд совпадающих токенов из вопроса, внешний JSONL-логгер строго вне контекста агента, кросс-харнесс проверка JSON tool-calls.
+1. **Анти-читерский параметрический фаззинг-харнес ([`tasks.py`](src/track_b/tasks.py), [`verifier.py`](src/track_b/verifier.py)):**
+   - 18 алгоритмических задач (6 `easy` / 6 `medium` / 6 `hard`) с публичными примерами, скрытыми краевыми случаями, динамическим стресс-фаззингом по сиду и ловушками на асимптотику ($O(N^2)$ / экспоненциальный backtracking).
+   - Статический AST-аудит до запуска (блокировка опасных импортов, `eval`/`exec`/`open`, dunder-побегов, заглушек и хардкодинга публичных примеров).
+   - Изолированный subprocess-раннер (`python -I`, урезанные builtins, whitelist stdlib, deep-copy входов, таймаут, лимиты `resource` на Linux) с чистым замером времени (отдельно от `tracemalloc`) и пиковой памяти.
+   - Многомерная + compute-budgeted награда (корректность + скорость/память только при 100% прохождении + чистота кода − штраф за перерасход токенов на простых задачах).
+2. **Траекторный дебаггер и Entropy Profiler на Parquet + DuckDB ([`entropy_profiler.py`](src/track_b/entropy_profiler.py), [`scripts/eval_baseline.py`](scripts/eval_baseline.py)):**
+   - Точная по-токенная энтропия Шеннона $H_t = -\sum_v p_t(v)\log p_t(v)$, chosen log-prob, top-2 margin и разметка топ-20% токенов-развилок (*Beyond the 80/20 Rule*) прямо из логитов генерации без лишних forward-пасов (VRAM-safe чанками по 64 токена).
+   - Детектор циклов с игнорированием чистых пробелов/отступов Python.
+   - Запись `runs.parquet` + `tokens.parquet`, SQL-аналитика в DuckDB (Anti-Cheat Gap, Reward Hack%, Loop%, Pareto `pass / 1k tok`, топ токенов-развилок), 4-панельный график `entropy_diagnostics.png` и автономная HTML-тепловая карта `sample_heatmaps.html`.
+3. **Двойной режим + параллельный tool-calling ([`formatting.py`](src/track_b/formatting.py)):**
+   - Режимы `thinking`, `non_thinking` и `cross_mode` + нативный `<tool_calls>[...]</tool_calls>`.
+4. **Оффлайн-подготовка префиксов RW-OPD ([`data_pipeline.py`](src/track_b/data_pipeline.py)) & Маскированный SFT ([`sft.py`](src/track_b/sft.py)).**
+5. **Последовательный 4-стадийный Low-VRAM `RW-OPD` ([`rw_opd.py`](src/track_b/rw_opd.py), [`judges.py`](src/track_b/judges.py)):**
+   - Конфиги под **`Qwen3-1.7B ← Qwen3-14B`** (`configs/sft_qwen3_1.7b_kaggle.yaml`, `configs/rw_opd_qwen3_1.7b_kaggle.yaml`) с жёсткой проверкой 1-в-1 токенизатора (`verify_tokenizer_match`).
+6. **Честный аудит и 6 фильтров утечек ([`audit.py`](src/track_b/audit.py)).**
 
 ## Быстрый старт (локально на RTX 3050m / CPU)
 
@@ -31,10 +29,12 @@ python -m venv .venv
 pip install -r requirements.txt
 pip install -e . --no-deps
 pytest -v
-python scripts/demo_synthetic_data.py --out-dir data
-python -m track_b.rw_opd --config configs/rw_opd_toy_local.yaml
+python scripts/eval_baseline.py --backend toy --out-dir runs/toy_eval
 ```
 
 ## Запуск на Kaggle `2×T4`
 
-Используй готовый ноутбук [`notebooks/kaggle_2xt4_track_b.ipynb`](notebooks/kaggle_2xt4_track_b.ipynb) с ускорителем **GPU T4 x2** и **Internet ON**.
+1. **Бейзлайн `Qwen3-0.6B` & `Qwen3-1.7B` (`non_thinking` vs `thinking`) + фаззинг-харнес + DuckDB Entropy Profiler:**
+   открой [`notebooks/kaggle_2xt4_eval_profiler.ipynb`](notebooks/kaggle_2xt4_eval_profiler.ipynb) (ускоритель **GPU T4 x2**, **Internet ON**).
+2. **SFT + Sequential 4-stage `RW-OPD`:**
+   [`notebooks/kaggle_2xt4_track_b.ipynb`](notebooks/kaggle_2xt4_track_b.ipynb).
