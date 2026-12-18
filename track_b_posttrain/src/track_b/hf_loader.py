@@ -20,17 +20,22 @@ def _hf_token() -> str | None:
     return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or None
 
 
+def _needs_remote_code(model_name: str, trust_remote_code: bool) -> bool:
+    return bool(trust_remote_code or "lfm3" in model_name.lower() or "liquidai/" in model_name.lower())
+
+
 def load_hf_tokenizer(model_name: str, trust_remote_code: bool = False) -> Any:
     """Load tokenizer directly, falling back to AutoProcessor.tokenizer for VLM/multimodal models."""
     from transformers import AutoTokenizer
 
     token = _hf_token()
+    trc = _needs_remote_code(model_name, trust_remote_code)
     try:
-        tok = AutoTokenizer.from_pretrained(model_name, trust_remote_code=trust_remote_code, token=token)
+        tok = AutoTokenizer.from_pretrained(model_name, trust_remote_code=trc, token=token)
     except Exception:
         from transformers import AutoProcessor
 
-        proc = AutoProcessor.from_pretrained(model_name, trust_remote_code=trust_remote_code, token=token)
+        proc = AutoProcessor.from_pretrained(model_name, trust_remote_code=trc, token=token)
         tok = getattr(proc, "tokenizer", proc)
 
     if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token", None) is not None:
@@ -105,14 +110,15 @@ def load_hf_model(
     from transformers import AutoConfig, AutoModelForCausalLM
 
     token = _hf_token()
-    cfg = AutoConfig.from_pretrained(model_name, trust_remote_code=trust_remote_code, token=token)
+    trc = _needs_remote_code(model_name, trust_remote_code)
+    cfg = AutoConfig.from_pretrained(model_name, trust_remote_code=trc, token=token)
     eff_4bit, dtype = resolve_safe_precision(
         cfg, model_name, load_in_4bit=load_in_4bit, fp16=fp16, bf16=bf16
     )
 
     kwargs: dict[str, Any] = {
         "device_map": device_map,
-        "trust_remote_code": trust_remote_code,
+        "trust_remote_code": trc,
         "token": token,
     }
     if eff_4bit and torch.cuda.is_available():

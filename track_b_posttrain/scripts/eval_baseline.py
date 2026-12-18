@@ -362,15 +362,19 @@ def run_hf_eval(
 
     for model_name in models:
         print(f"\n=== Loading {model_name} (4bit={load_in_4bit}) ===", flush=True)
-        tokenizer = load_hf_tokenizer(model_name, trust_remote_code=False)
-        model = load_hf_model(
-            model_name,
-            load_in_4bit=load_in_4bit,
-            fp16=torch.cuda.is_available(),
-            bf16=False,
-            device_map="auto",
-            trust_remote_code=False,
-        )
+        try:
+            tokenizer = load_hf_tokenizer(model_name, trust_remote_code=False)
+            model = load_hf_model(
+                model_name,
+                load_in_4bit=load_in_4bit,
+                fp16=torch.cuda.is_available(),
+                bf16=False,
+                device_map="auto",
+                trust_remote_code=False,
+            )
+        except Exception as exc:
+            print(f"[SKIP] Failed to load {model_name}: {type(exc).__name__}: {exc}", flush=True)
+            continue
         model.eval()
         device = next(model.parameters()).device
 
@@ -499,7 +503,11 @@ def print_summary_table(analysis: dict[str, Any]) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Track B Anti-Cheat Fuzzing Eval + DuckDB Entropy Profiler")
     parser.add_argument("--backend", choices=["toy", "hf"], default="toy")
-    parser.add_argument("--models", nargs="+", default=["google/gemma-4-E2B-it", "Qwen/Qwen3.5-2B"])
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=["LiquidAI/LFM3-1.7B", "google/gemma-4-E2B-it", "Qwen/Qwen3.5-2B"],
+    )
     parser.add_argument("--modes", nargs="+", choices=["non_thinking", "thinking"], default=["non_thinking", "thinking"])
     parser.add_argument("--difficulties", nargs="+", choices=["easy", "medium", "hard"], default=None)
     parser.add_argument("--limit", type=int, default=None)

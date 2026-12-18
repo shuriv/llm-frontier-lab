@@ -236,7 +236,10 @@ def test_qwen35_and_gemma4_detection_precision_guard_and_thought_channels():
     from types import SimpleNamespace
     from track_b.config import load_rw_opd_config, load_sft_config
     from track_b.formatting import extract_thinking, strip_thinking
-    from track_b.hf_loader import _is_multimodal_model, resolve_safe_precision
+    from track_b.hf_loader import _is_multimodal_model, _needs_remote_code, resolve_safe_precision
+
+    assert _needs_remote_code("LiquidAI/LFM3-1.7B", False) is True
+    assert _needs_remote_code("Qwen/Qwen3.5-2B", False) is False
 
     cfg_qwen35 = SimpleNamespace(model_type="qwen3_5", architectures=["Qwen3_5ForConditionalGeneration"])
     cfg_gemma4 = SimpleNamespace(model_type="gemma4", architectures=["Gemma4ForConditionalGeneration"])
@@ -288,8 +291,10 @@ def test_qwen35_and_gemma4_detection_precision_guard_and_thought_channels():
     sft_cfg = load_sft_config(base / "sft_qwen35_2b_kaggle.yaml")
     opd_cfg = load_rw_opd_config(base / "rw_opd_qwen35_2b_kaggle.yaml")
     g4_cfg = load_sft_config(base / "sft_gemma4_e2b_kaggle.yaml")
+    lfm_cfg = load_sft_config(base / "sft_lfm3_1.7b_kaggle.yaml")
     assert sft_cfg.student_model == "Qwen/Qwen3.5-2B"
     assert sft_cfg.lora.target_modules == "all-linear"
     assert opd_cfg.teacher_model == "Qwen/Qwen3.5-9B"
     assert g4_cfg.student_model == "google/gemma-4-E2B-it"
+    assert lfm_cfg.student_model == "LiquidAI/LFM3-1.7B"
 
