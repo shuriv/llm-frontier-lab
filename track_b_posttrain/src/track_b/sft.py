@@ -93,29 +93,18 @@ def load_hf_model_with_optional_lora(
     bf16: bool = False,
     gradient_checkpointing: bool = True,
 ):
-    """Load HuggingFace CausalLM + tokenizer with optional 4-bit QLoRA & PEFT adapters."""
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    """Load HuggingFace CausalLM / Multimodal Hybrid + tokenizer with optional 4-bit QLoRA & PEFT."""
+    from .hf_loader import load_hf_model, load_hf_tokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
-    if tokenizer.pad_token_id is None:
-        tokenizer.pad_token = tokenizer.eos_token
-
-    dtype = torch.bfloat16 if bf16 else (torch.float16 if fp16 else torch.float32)
-    kwargs: dict[str, Any] = {"trust_remote_code": True, "device_map": "auto"}
-
-    if lora_cfg.enabled and lora_cfg.load_in_4bit:
-        from transformers import BitsAndBytesConfig
-
-        kwargs["quantization_config"] = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=dtype,
-        )
-    else:
-        kwargs["torch_dtype"] = dtype
-
-    model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
+    tokenizer = load_hf_tokenizer(model_name, trust_remote_code=False)
+    model = load_hf_model(
+        model_name,
+        load_in_4bit=bool(lora_cfg.enabled and lora_cfg.load_in_4bit),
+        fp16=fp16,
+        bf16=bf16,
+        device_map="auto",
+        trust_remote_code=False,
+    )
     if gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
         model.gradient_checkpointing_enable()
         if hasattr(model, "config"):
@@ -126,13 +115,18 @@ def load_hf_model_with_optional_lora(
 
         if lora_cfg.load_in_4bit:
             model = prepare_model_for_kbit_training(model)
+        targets = (
+            lora_cfg.target_modules
+            if isinstance(lora_cfg.target_modules, str)
+            else list(lora_cfg.target_modules)
+        )
         peft_cfg = PeftLoraConfig(
             r=lora_cfg.r,
             lora_alpha=lora_cfg.alpha,
             lora_dropout=lora_cfg.dropout,
             bias="none",
             task_type="CAUSAL_LM",
-            target_modules=list(lora_cfg.target_modules),
+            target_modules=targets,
         )
         model = get_peft_model(model, peft_cfg)
 

@@ -1,0 +1,34 @@
+# Sequential 4-stage Low-VRAM RW-OPD config for Kaggle 2xT4 (32 GB VRAM total)
+# Qwen3.5-2B student + Qwen3.5-9B frozen 4-bit teacher (~6 GB) share IDENTICAL 1-to-1 tokenizer (vocab_size=248,320)
+run_name: rw_opd_qwen35_2b_from_9b
+output_dir: runs
+student_model: Qwen/Qwen3.5-2B
+teacher_model: Qwen/Qwen3.5-9B             # 4-bit NF4 (~6 GB) fits effortlessly on Kaggle 2xT4
+teacher_backend: local_hf
+teacher_load_in_4bit: true
+judge_backend: heuristic
+prefixes_jsonl: data/rw_opd_prefixes.jsonl
+sequential_offload: true
+steps: 80
+batch_size: 8
+micro_batch_size: 1                        # Safe for 248,320 vocab logits on 16 GB T4
+max_prompt_len: 1536
+max_new_tokens: 512
+temperature: 1.0
+top_p: 1.0
+advantage_clip: 10.0
+learning_rate: 1.0e-5
+weight_decay: 0.0
+grad_clip_norm: 1.0
+fp16: true
+bf16: false
+log_every: 5
+save_every: 20
+seed: 42
+lora:
+  enabled: true
+  r: 32
+  alpha: 64
+  dropout: 0.05
+  load_in_4bit: false
+  target_modules: all-linear

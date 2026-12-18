@@ -348,29 +348,20 @@ def run_hf_eval(
     fuzz_seed: int = 1337,
     seed: int = 42,
 ) -> None:
-    """Evaluate real HuggingFace causal LMs (Qwen3 etc.) with zero-extra-forward entropy logging."""
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    """Evaluate real HuggingFace models (Qwen3.5 hybrid / Qwen3 / Gemma 4) with zero-extra-forward entropy logging."""
+    from track_b.hf_loader import load_hf_model, load_hf_tokenizer
 
     for model_name in models:
         print(f"\n=== Loading {model_name} (4bit={load_in_4bit}) ===", flush=True)
-        tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=False)
-        if tokenizer.pad_token_id is None:
-            tokenizer.pad_token = tokenizer.eos_token
-
-        load_kwargs: dict[str, Any] = {"device_map": "auto"}
-        if load_in_4bit:
-            from transformers import BitsAndBytesConfig
-
-            load_kwargs["quantization_config"] = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_quant_type="nf4",
-                bnb_4bit_use_double_quant=True,
-                bnb_4bit_compute_dtype=torch.float16,
-            )
-        else:
-            load_kwargs["torch_dtype"] = torch.float16 if torch.cuda.is_available() else torch.float32
-
-        model = AutoModelForCausalLM.from_pretrained(model_name, **load_kwargs)
+        tokenizer = load_hf_tokenizer(model_name, trust_remote_code=False)
+        model = load_hf_model(
+            model_name,
+            load_in_4bit=load_in_4bit,
+            fp16=torch.cuda.is_available(),
+            bf16=False,
+            device_map="auto",
+            trust_remote_code=False,
+        )
         model.eval()
         device = next(model.parameters()).device
 
@@ -496,7 +487,7 @@ def print_summary_table(analysis: dict[str, Any]) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Track B Anti-Cheat Fuzzing Eval + DuckDB Entropy Profiler")
     parser.add_argument("--backend", choices=["toy", "hf"], default="toy")
-    parser.add_argument("--models", nargs="+", default=["Qwen/Qwen3-0.6B", "Qwen/Qwen3-1.7B"])
+    parser.add_argument("--models", nargs="+", default=["Qwen/Qwen3.5-0.8B", "Qwen/Qwen3.5-2B"])
     parser.add_argument("--modes", nargs="+", choices=["non_thinking", "thinking"], default=["non_thinking", "thinking"])
     parser.add_argument("--difficulties", nargs="+", choices=["easy", "medium", "hard"], default=None)
     parser.add_argument("--limit", type=int, default=None)

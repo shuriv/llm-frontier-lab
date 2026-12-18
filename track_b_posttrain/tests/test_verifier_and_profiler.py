@@ -230,3 +230,23 @@ def test_extract_python_code_prefers_last_matching_block():
     code = extract_python_code(resp, "foo")
     assert "return x * 2" in code
     assert "return x + 1" not in code
+
+
+def test_qwen35_multimodal_detection_and_configs():
+    from types import SimpleNamespace
+    from track_b.config import load_rw_opd_config, load_sft_config
+    from track_b.hf_loader import _is_multimodal_conditional_gen
+
+    cfg_qwen35 = SimpleNamespace(model_type="qwen3_5", architectures=["Qwen3_5ForConditionalGeneration"])
+    cfg_qwen3 = SimpleNamespace(model_type="qwen3", architectures=["Qwen3ForCausalLM"])
+    assert _is_multimodal_conditional_gen(cfg_qwen35) is True
+    assert _is_multimodal_conditional_gen(cfg_qwen3) is False
+
+    base = Path(__file__).resolve().parents[1] / "configs"
+    sft_cfg = load_sft_config(base / "sft_qwen35_2b_kaggle.yaml")
+    opd_cfg = load_rw_opd_config(base / "rw_opd_qwen35_2b_kaggle.yaml")
+    assert sft_cfg.student_model == "Qwen/Qwen3.5-2B"
+    assert sft_cfg.lora.target_modules == "all-linear"
+    assert opd_cfg.student_model == "Qwen/Qwen3.5-2B"
+    assert opd_cfg.teacher_model == "Qwen/Qwen3.5-9B"
+

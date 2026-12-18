@@ -27,16 +27,8 @@ class LoRAConfig:
     r: int = 32
     alpha: int = 64
     dropout: float = 0.05
-    load_in_4bit: bool = False  # Enable QLoRA (NF4) on Kaggle 2xT4 for 7B-8B models
-    target_modules: tuple[str, ...] = (
-        "q_proj",
-        "k_proj",
-        "v_proj",
-        "o_proj",
-        "gate_proj",
-        "up_proj",
-        "down_proj",
-    )
+    load_in_4bit: bool = False  # Enable QLoRA (NF4) on Kaggle 2xT4 for 7B-9B models
+    target_modules: tuple[str, ...] | str = "all-linear"  # Adapts GQA + Gated DeltaNet + MLP cleanly
 
 
 @dataclass

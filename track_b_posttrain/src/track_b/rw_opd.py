@@ -211,23 +211,16 @@ class LocalHFTeacherProvider(TeacherLogprobProvider):
 
     @torch.no_grad()
     def compute_logprobs(self, rollouts: RolloutBatch) -> torch.Tensor:
-        from transformers import AutoModelForCausalLM
+        from .hf_loader import load_hf_model
 
-        dtype = torch.bfloat16 if self.bf16 else (torch.float16 if self.fp16 else torch.float32)
-        kwargs: dict[str, Any] = {"trust_remote_code": True, "device_map": "auto"}
-        if self.load_in_4bit and torch.cuda.is_available():
-            from transformers import BitsAndBytesConfig
-
-            kwargs["quantization_config"] = BitsAndBytesConfig(
-                load_in_4bit=True,
-                bnb_4bit_quant_type="nf4",
-                bnb_4bit_use_double_quant=True,
-                bnb_4bit_compute_dtype=dtype,
-            )
-        else:
-            kwargs["torch_dtype"] = dtype
-
-        teacher = AutoModelForCausalLM.from_pretrained(self.model_name, **kwargs)
+        teacher = load_hf_model(
+            self.model_name,
+            load_in_4bit=self.load_in_4bit,
+            fp16=self.fp16,
+            bf16=self.bf16,
+            device_map="auto",
+            trust_remote_code=False,
+        )
         teacher.eval()
         dev = next(teacher.parameters()).device
 
