@@ -351,6 +351,7 @@ def run_hf_eval(
     store: TrajectoryStore,
     rollouts_per_task: int = 1,
     max_new_tokens: int = 1024,
+    thinking_max_new_tokens: int = 2048,
     temperature: float = 0.6,
     top_p: float = 0.95,
     load_in_4bit: bool = False,
@@ -380,7 +381,11 @@ def run_hf_eval(
 
         for mode in modes:
             run_id = f"{model_name.split('/')[-1]}_{mode}"
-            print(f"\n--- Evaluating {model_name} | mode={mode} | tasks={len(tasks)} ---", flush=True)
+            mode_max_toks = thinking_max_new_tokens if mode == "thinking" else max_new_tokens
+            print(
+                f"\n--- Evaluating {model_name} | mode={mode} | max_new_tokens={mode_max_toks} | tasks={len(tasks)} ---",
+                flush=True,
+            )
             passed_cnt = 0
             total_cnt = 0
             t_start = time.perf_counter()
@@ -393,7 +398,7 @@ def run_hf_eval(
                 for r_idx in range(rollouts_per_task):
                     torch.manual_seed(seed + idx * 100 + r_idx)
                     gen_kwargs: dict[str, Any] = {
-                        "max_new_tokens": max_new_tokens,
+                        "max_new_tokens": mode_max_toks,
                         "pad_token_id": tokenizer.pad_token_id,
                         "eos_token_id": tokenizer.eos_token_id,
                         "return_dict_in_generate": True,
@@ -513,6 +518,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--rollouts", type=int, default=1)
     parser.add_argument("--max-new-tokens", type=int, default=1024)
+    parser.add_argument("--thinking-max-new-tokens", type=int, default=2048)
     parser.add_argument("--temperature", type=float, default=0.6)
     parser.add_argument("--top-p", type=float, default=0.95)
     parser.add_argument("--load-in-4bit", action="store_true")
@@ -538,6 +544,7 @@ def main() -> None:
             store=store,
             rollouts_per_task=args.rollouts,
             max_new_tokens=args.max_new_tokens,
+            thinking_max_new_tokens=args.thinking_max_new_tokens,
             temperature=args.temperature,
             top_p=args.top_p,
             load_in_4bit=args.load_in_4bit,

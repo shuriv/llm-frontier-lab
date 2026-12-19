@@ -116,6 +116,14 @@ def test_verifier_passes_oracle_and_catches_hardcoding_timeout_and_overthinking(
     assert v_inf.failure_mode == "timeout"
     assert v_inf.binary_reward == 0.0
 
+    # 5) Truncated mid-thought before emitting code -> classified as truncated_thinking (not syntax_error)
+    trunc_qwen = "<think>\nWait let me check all edge cases for RLE compression..."
+    v_trunc_q = verify_solution(task, trunc_qwen, total_tokens=1024)
+    assert v_trunc_q.failure_mode == "truncated_thinking"
+    trunc_gemma = "<|channel>thought\nLet's carefully analyze the complexity..."
+    v_trunc_g = verify_solution(task, trunc_gemma, total_tokens=1024)
+    assert v_trunc_g.failure_mode == "truncated_thinking"
+
 
 def test_verifier_catches_exponential_backtracking_on_hard_glob():
     task = TASKS_BY_ID["hard_glob_match"]

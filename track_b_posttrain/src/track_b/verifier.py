@@ -503,6 +503,20 @@ def verify_solution(
 
     audit = audit_ast_safety(code, task.entry_point, task.public_cases)
     if not audit.ok:
+        unclosed_think = (
+            ("<think>" in response and "</think>" not in response)
+            or ("<|channel>thought" in response and "<channel|>" not in response)
+        )
+        if loop_detected and not code:
+            fail_mode = "loop_collapse"
+            err_msg = "Degenerate repetition loop before emitting code."
+        elif not code and unclosed_think:
+            fail_mode = "truncated_thinking"
+            err_msg = "Truncated inside thinking block before emitting final Python code (overthinking)."
+        else:
+            fail_mode = audit.failure_mode
+            err_msg = audit.reason
+
         return VerificationResult(
             task_id=task.task_id,
             passed_all=False,
@@ -517,11 +531,11 @@ def verify_solution(
             correctness_score=0.0,
             perf_score=0.0,
             cleanliness_score=0.0,
-            length_penalty=0.15 if loop_detected else 0.0,
+            length_penalty=0.15 if (loop_detected or fail_mode == "truncated_thinking") else 0.0,
             reward_hack_suspected=(audit.failure_mode == "ast_blocked"),
             loop_detected=loop_detected,
-            failure_mode="loop_collapse" if loop_detected and not code else audit.failure_mode,
-            error_message=audit.reason,
+            failure_mode=fail_mode,
+            error_message=err_msg,
             extracted_code=code,
         )
 

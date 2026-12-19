@@ -3,7 +3,7 @@
 # + 80/20 High-Entropy Mask + Compute-Budgeted Anti-Cheat Reward + Auto-Curriculum.
 run_name: rlvr_arm3_sapo_tree_grpo
 output_dir: runs/rlvr_ablation
-student_model: LiquidAI/LFM3-1.7B
+student_model: Qwen/Qwen3.5-2B
 backend: hf
 algo: sapo
 rollout_strategy: tree_fork
@@ -20,10 +20,10 @@ steps: 25
 prompts_per_step: 2
 group_size: 4
 tree_fork_alpha: 0.5
-max_new_tokens: 768
+max_new_tokens: 512
 temperature: 0.7
 top_p: 0.95
-mode: thinking
+mode: non_thinking
 difficulties: [easy, medium]
 fuzz_seed: 1337
 micro_batch_size: 1

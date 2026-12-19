@@ -631,10 +631,16 @@ def plot_entropy_diagnostics(analysis: dict[str, Any], output_png: str | Path) -
         ys = [m["pass_at_1"] * 100.0 for m in models]
         labels = [f"{m['model_name'].split('/')[-1]}\n({m['mode']})" for m in models]
         colors = ["#1D4ED8", "#047857", "#B45309", "#7C3AED", "#DC2626", "#0F766E"]
+        placed: list[tuple[float, float]] = []
         for idx, (x, y, lbl) in enumerate(zip(xs, ys, labels)):
             c = colors[idx % len(colors)]
             ax1.scatter([x], [y], s=110, color=c, zorder=4)
-            ax1.annotate(lbl, (x, y), xytext=(8, 6), textcoords="offset points", fontsize=8.5)
+            # Stagger annotation vertically if another point is very close (prevents label overlap)
+            near = sum(1 for px, py in placed if abs(px - x) < 60 and abs(py - y) < 8)
+            dy = 6 + near * 22
+            dx = -110 if x > (max(xs) * 0.82 if xs else 800) else 8
+            ax1.annotate(lbl, (x, y), xytext=(dx, dy), textcoords="offset points", fontsize=8.5)
+            placed.append((x, y))
     ax1.set_title("Pareto Front: Full Fuzz Pass@1 vs Mean Tokens", fontweight="bold")
     ax1.set_xlabel("Mean Generated Tokens")
     ax1.set_ylabel("Full Anti-Cheat Pass@1 (%)")
@@ -688,9 +694,11 @@ def plot_entropy_diagnostics(analysis: dict[str, Any], output_png: str | Path) -
             "fuzz_fail",
             "slow_complexity",
             "hardcoding_hack",
+            "truncated_thinking",
             "loop_collapse",
             "public_fail",
             "syntax_error",
+            "missing_entry",
             "runtime_error",
             "timeout",
             "ast_blocked",
@@ -701,9 +709,11 @@ def plot_entropy_diagnostics(analysis: dict[str, Any], output_png: str | Path) -
             "fuzz_fail": "#6366F1",
             "slow_complexity": "#8B5CF6",
             "hardcoding_hack": "#D97706",
+            "truncated_thinking": "#F59E0B",
             "loop_collapse": "#DC2626",
             "public_fail": "#64748B",
             "syntax_error": "#94A3B8",
+            "missing_entry": "#CBD5E1",
             "runtime_error": "#475569",
             "timeout": "#BE123C",
             "ast_blocked": "#111827",

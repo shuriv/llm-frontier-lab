@@ -2,7 +2,7 @@
 # Symmetric clip [0.8, 1.2], std-normalized advantage, per-seq 1/T_i mean, binary 0/1 reward, all tokens.
 run_name: rlvr_arm1_vanilla_grpo
 output_dir: runs/rlvr_ablation
-student_model: LiquidAI/LFM3-1.7B
+student_model: Qwen/Qwen3.5-2B
 backend: hf
 algo: vanilla_grpo
 rollout_strategy: flat
@@ -17,10 +17,10 @@ auto_curriculum: false
 steps: 25
 prompts_per_step: 2
 group_size: 4
-max_new_tokens: 768
+max_new_tokens: 512
 temperature: 0.7
 top_p: 0.95
-mode: thinking
+mode: non_thinking
 difficulties: [easy, medium]
 fuzz_seed: 1337
 micro_batch_size: 1

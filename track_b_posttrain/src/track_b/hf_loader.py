@@ -60,6 +60,21 @@ def _is_gemma4(config: Any, model_name: str) -> bool:
     return model_type.startswith("gemma4") or "gemma-4" in model_name.lower() or "gemma4" in model_name.lower()
 
 
+def _has_native_bf16() -> bool:
+    """Return True ONLY for GPUs with hardware native bf16 Tensor Cores (Ampere sm_80+).
+
+    PyTorch 2.x's `torch.cuda.is_bf16_supported()` defaults to `including_emulation=True`,
+    which misleadingly returns True on Tesla T4 (sm_75) and triggers 3x slower emulated bf16!
+    """
+    if not torch.cuda.is_available():
+        return False
+    try:
+        return bool(torch.cuda.is_bf16_supported(including_emulation=False))
+    except TypeError:
+        major, _ = torch.cuda.get_device_capability(0)
+        return major >= 8
+
+
 def resolve_safe_precision(
     config: Any,
     model_name: str,
@@ -70,16 +85,14 @@ def resolve_safe_precision(
     cuda_available: bool | None = None,
     bf16_supported: bool | None = None,
 ) -> tuple[bool, torch.dtype]:
-    """Select numerically safe (load_in_4bit, compute_dtype) — prevents Gemma 4 fp16 NaN overflow on T4!
+    """Select numerically safe (load_in_4bit, compute_dtype) — prevents Gemma 4 fp16 NaN & slow T4 bf16 emulation.
 
     Gemma 4 uses -1e9 attention sentinels, large vision std_bias (~5.4e4), and Per-Layer Embeddings (PLE)
     that overflow float16 (max 65,504) on Turing/T4 GPUs lacking native bf16. On such GPUs we enforce
     4-bit NF4 storage with float32 compute (fits E2B/E4B in ~4-6 GB VRAM with zero fp16 overflow).
     """
     has_cuda = torch.cuda.is_available() if cuda_available is None else cuda_available
-    has_bf16 = (
-        (has_cuda and torch.cuda.is_bf16_supported()) if bf16_supported is None else bf16_supported
-    )
+    has_bf16 = _has_native_bf16() if bf16_supported is None else bf16_supported
 
     if _is_gemma4(config, model_name):
         if has_cuda and has_bf16:
@@ -105,7 +118,10 @@ def load_hf_model(
     device_map: str = "auto",
     trust_remote_code: bool = False,
 ) -> Any:
-    """Load any 2025-2026 HF model cleanly (Gemma 4, Qwen3.5, Qwen4, Qwen3, SmolLM3, Phi-4)."""
+    """Load any 2025-2026 HF model cleanly (Gemma 4, Qwen3.5, LFM3, Qwen4, Qwen3, SmolLM3, Phi-4)."""
+    # Disable unstable Hub kernel auto-patching on T4 / transformers 5.x (fixes LFM3 mamba-ssm signature crash)
+    os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
     import transformers
     from transformers import AutoConfig, AutoModelForCausalLM
 
@@ -131,15 +147,25 @@ def load_hf_model(
             bnb_4bit_compute_dtype=dtype,
         )
     else:
-        kwargs["torch_dtype"] = dtype
+        kwargs["dtype"] = dtype
+
+    def _from_pretrained_safe(cls: Any) -> Any:
+        try:
+            return cls.from_pretrained(model_name, use_kernels=False, **kwargs)
+        except TypeError:
+            # Backward-compatible fallback for transformers <5 or classes rejecting use_kernels/dtype
+            fb = dict(kwargs)
+            if "dtype" in fb:
+                fb["torch_dtype"] = fb.pop("dtype")
+            return cls.from_pretrained(model_name, **fb)
 
     if _is_multimodal_model(cfg):
         for cls_name in ("AutoModelForMultimodalLM", "AutoModelForImageTextToText"):
             cls = getattr(transformers, cls_name, None)
             if cls is not None:
                 try:
-                    return cls.from_pretrained(model_name, **kwargs)
+                    return _from_pretrained_safe(cls)
                 except Exception:
                     continue
 
-    return AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
+    return _from_pretrained_safe(AutoModelForCausalLM)

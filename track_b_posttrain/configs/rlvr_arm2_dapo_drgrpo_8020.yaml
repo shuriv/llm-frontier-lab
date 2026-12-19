@@ -3,7 +3,7 @@
 # Exact SAME rollout budget (G=4 flat) as Arm 1!
 run_name: rlvr_arm2_dapo_drgrpo_8020
 output_dir: runs/rlvr_ablation
-student_model: LiquidAI/LFM3-1.7B
+student_model: Qwen/Qwen3.5-2B
 backend: hf
 algo: dapo_drgrpo
 rollout_strategy: flat
@@ -19,10 +19,10 @@ auto_curriculum: true
 steps: 25
 prompts_per_step: 2
 group_size: 4
-max_new_tokens: 768
+max_new_tokens: 512
 temperature: 0.7
 top_p: 0.95
-mode: thinking
+mode: non_thinking
 difficulties: [easy, medium]
 fuzz_seed: 1337
 micro_batch_size: 1
